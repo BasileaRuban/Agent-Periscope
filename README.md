@@ -4,6 +4,12 @@
 
 **See what AI agents and programs are really doing on your Windows computer.**
 
+<p align="center">
+  <a href="https://buymeacoffee.com/basilearuban"><img src="docs/images/coffee.svg" alt="Buy me a coffee" width="260"></a>
+  <br>
+  <em>If Agent Periscope helps you feel safe and secure while AI agents work on your computer,<br>you can support the project with a coffee. Thank you!</em>
+</p>
+
 AI coding agents run commands, change files and open network connections on your behalf, often faster than you can follow. Agent Periscope shows that activity live, connects each action to the agent that caused it, and alerts you when something looks risky.
 
 It watches ordinary programs too, so an agent does not need any special support to be visible. Everything runs and stays on your own computer.
@@ -248,15 +254,3 @@ If you already have uv and [Git](https://git-scm.com/), one command is enough:
 ```powershell
 uvx --from git+https://github.com/BasileaRuban/Agent-Periscope.git periscope
 ```
-
----
-
-## Support the project
-
-Agent Periscope is built to help you feel safe and secure while AI agents work on your computer.
-
-If it does that for you, you can support its development with a coffee. Every cup helps to bring the next steps on the timeline, such as Linux, macOS and the local AI model. Thank you!
-
-<p align="center">
-  <a href="https://buymeacoffee.com/basilearuban"><img src="docs/images/coffee.svg" alt="Buy me a coffee" width="260"></a>
-</p>
