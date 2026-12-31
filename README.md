@@ -15,6 +15,10 @@ It watches ordinary programs too, so an agent does not need any special support 
 | **Administrator rights** | Not needed |
 | **Cloud, account or AI service** | None |
 
+![Overview screen in the dark theme, with a live scope of activity, resource use, running agents and open alerts](docs/images/overview.png)
+
+*Overview: everything happening now, with the newest activity closest to the centre. All pictures show sample data.*
+
 ---
 
 ## What it answers
@@ -65,12 +69,20 @@ You can also teach it to recognise other agents by a word in their command line.
 
 Each alert separates what was **observed** from what is **inferred**, links to its evidence and suggests what to do. You can change, switch off or add exceptions to any policy, and restore earlier versions.
 
+![Security Centre in the light theme, with an alert opened to show what was observed, what is inferred and the evidence](docs/images/security.png)
+
+*Security Centre in the light theme: an alert with its evidence and suggested next step.*
+
 ### Explain what happened
 
 - **Execution graph:** follow the chain from agent to session, tool call, process, file and network address.
 - **Session summaries:** a short description of what each agent did, written by fixed rules.
 - **Normal behaviour:** learns the usual CPU and memory use of each program and shows what stands out.
 - **Honest confidence:** every link is marked confirmed, strongly inferred, suspected or unknown.
+
+![Execution graph linking a Claude Code session to its tool calls, processes, files and network addresses](docs/images/graph.png)
+
+*Execution graph: what one Claude Code session did, step by step.*
 
 ### Stay in control
 
@@ -105,7 +117,7 @@ The interface has a dark theme, a light theme and a search for screens, processe
 - Recognised passwords, tokens and keys in commands are masked before they are saved.
 - Data is kept in `%LOCALAPPDATA%\AgentPeriscope`. Activity is deleted after 7 days by default. Alerts and the audit record are kept until you delete that folder.
 
-The only download is Python packages from the internet, when Periscope is installed or updated.
+The only downloads are uv, Python and Python packages, when Periscope is installed or updated.
 
 ---
 
@@ -208,14 +220,30 @@ Agent-Periscope/
 │   └── analytics/           # Session summaries
 ├── integrations/            # Claude Code, Codex, OpenTelemetry, agent SDK
 ├── shared/                  # Event formats and settings
-└── tests/                   # Unit, integration and browser tests
+├── tests/                   # Unit, integration and browser tests
+├── docs/images/             # Pictures in this README
+└── start.cmd                # Installs uv if missing, then starts Periscope
 ```
 
 ---
 
 ## Start
 
-With [uv](https://docs.astral.sh/uv/) and [Git](https://git-scm.com/) installed:
+You do not need to install Python or Git first. An internet connection is needed the first time.
+
+1. On the GitHub page, choose **Code**, then **Download ZIP**.
+2. Extract the ZIP file.
+3. Open `start.cmd` in the extracted folder.
+
+| Needed | If it is missing |
+|---|---|
+| **uv** | `start.cmd` installs it with Windows Package Manager (winget), which is included in current Windows 10 and 11. Without winget, [install uv](https://docs.astral.sh/uv/) yourself and open `start.cmd` again |
+| **Python** | uv downloads a suitable version |
+| **Git** | Not needed for the ZIP file |
+
+Windows may ask you to confirm before it opens a downloaded file.
+
+If you already have uv and [Git](https://git-scm.com/), one command is enough:
 
 ```powershell
 uvx --from git+https://github.com/BasileaRuban/Agent-Periscope.git periscope
