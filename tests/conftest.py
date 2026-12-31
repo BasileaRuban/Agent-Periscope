@@ -5,8 +5,9 @@ os.environ["PERISCOPE_HOME"] = tempfile.mkdtemp(prefix="periscope-test-")
 
 import pytest
 
-from periscope.engine import Engine, Proc
-from periscope.store import Store
+from apps.backend.store import Store
+from engine.process_tracker.process import Proc
+from engine.runtime import Engine
 
 
 @pytest.fixture

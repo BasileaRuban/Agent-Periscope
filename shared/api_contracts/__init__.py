@@ -1,0 +1,1 @@
+"""What integrations may send."""

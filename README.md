@@ -12,13 +12,23 @@ The platform is designed to work even when an application or AI agent has no ded
 
 ## Quick start
 
-You need Windows 10 or 11 and [uv](https://docs.astral.sh/uv/). From this folder:
+You need Windows 10 or 11 and [uv](https://docs.astral.sh/uv/). uv downloads Python by itself if it is missing.
+
+**Run it straight from GitHub**, without downloading the code yourself (this needs [Git](https://git-scm.com/)):
 
 ```powershell
+uvx --from git+https://github.com/BasileaRuban/Agent-Periscope.git periscope
+```
+
+**Or run it from a downloaded copy:**
+
+```powershell
+git clone https://github.com/BasileaRuban/Agent-Periscope.git
+cd Agent-Periscope
 uv run periscope
 ```
 
-This installs what is needed the first time, starts monitoring and opens the interface in your browser. Press `Ctrl+C` to stop.
+Both start monitoring and open the interface in your browser. Press `Ctrl+C` to stop. If the repository is private, Git asks you to sign in to a GitHub account that has access. To get a newer version with the first command, add `--refresh` after `uvx`.
 
 | Option | Effect |
 |---|---|
@@ -35,7 +45,7 @@ Periscope starts in **observe mode** and cannot affect other programs. Control m
 Claude Code and Codex sessions are picked up from their local logs. Prompts, replies, file contents and tool output are not stored. For a Python agent:
 
 ```python
-from periscope.sdk import Agent
+from integrations.agent_sdk import Agent
 
 with Agent("invoice-bot").session() as s:
     with s.tool("search", "unpaid invoices"):
@@ -66,7 +76,10 @@ This version runs as one Python process without administrator rights. The rest o
 
 ```powershell
 uv run --group dev pytest
+uv run --group e2e pytest tests/e2e
 ```
+
+The second command drives the interface in Microsoft Edge.
 
 ---
 
@@ -743,56 +756,45 @@ Indicative roadmap for a small experienced engineering team. Actual duration dep
 
 ## 13. Repository structure
 
+What exists now. Python folder names use underscores, because Python cannot import names with hyphens.
+
 ```text
-ueo/
+Agent-Periscope/
 ├── apps/
-│   ├── desktop/                 # Tauri + React + TypeScript
-│   └── backend/                 # FastAPI application
+│   ├── desktop/                 # Browser interface: HTML, CSS and JavaScript, one file per screen
+│   └── backend/                 # FastAPI server, routes, SQLite storage and command line
 ├── native/
-│   ├── collector-service/       # Rust Windows service
-│   ├── control-broker/          # Privileged allowlisted operations
+│   ├── system_api/              # Windows system functions
+│   ├── control_broker/          # Approved process actions
 │   └── collectors/
-│       ├── process/
-│       ├── command/
+│       ├── process/             # Also records commands
 │       ├── filesystem/
 │       ├── network/
-│       ├── resources/
-│       └── security/
+│       └── resources/
 ├── engine/
-│   ├── event-normalizer/
-│   ├── process-tracker/
+│   ├── runtime.py               # Event pipeline
+│   ├── event_normalizer/
+│   ├── process_tracker/
 │   ├── correlation/
-│   ├── execution-graph/
-│   ├── policy-engine/
+│   ├── execution_graph/
+│   ├── policy_engine/           # Policies and security detection
 │   └── analytics/
 ├── integrations/
-│   ├── claude-code/
+│   ├── signatures.py            # Recognises Gemini CLI, OpenClaw, LangChain, CrewAI and others
+│   ├── claude_code/
 │   ├── codex/
-│   ├── gemini-cli/
-│   ├── openclaw/
-│   ├── langchain/
-│   ├── crewai/
 │   ├── opentelemetry/
-│   └── agent-sdk/
-├── ai/
-│   ├── model-gateway/
-│   ├── feature-builder/
-│   ├── model-registry/
-│   └── evaluation/
+│   └── agent_sdk/
 ├── shared/
 │   ├── schemas/
-│   ├── protocol/
-│   └── api-contracts/
-├── tests/
-│   ├── unit/
-│   ├── integration/
-│   ├── e2e/
-│   ├── security/
-│   └── performance/
-├── deployment/
-│   └── windows-installer/
-└── docs/
+│   └── api_contracts/
+└── tests/
+    ├── unit/
+    ├── integration/
+    └── e2e/
 ```
+
+Planned, not built yet: `ai/`, `deployment/`, `docs/`, `shared/protocol/`, `tests/security/`, `tests/performance/`, and separate adapters for Gemini CLI, OpenClaw, LangChain and CrewAI.
 
 ---
 
