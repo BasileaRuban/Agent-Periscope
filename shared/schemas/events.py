@@ -1,4 +1,4 @@
-"""Canonical event envelope (README section 6)."""
+"""Canonical event envelope."""
 from __future__ import annotations
 
 import time
