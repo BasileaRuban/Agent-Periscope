@@ -317,3 +317,12 @@ def app_window(url: str) -> bool:
             subprocess.Popen([str(edge), f"--app={url}", "--window-size=1440,920"])
             return True
     return False
+
+
+def enable_colour() -> bool:
+    """Turn on coloured text in the console. False when the console does not support it."""
+    kernel32.GetStdHandle.restype = W.HANDLE
+    kernel32.GetConsoleMode.argtypes = [W.HANDLE, C.POINTER(W.DWORD)]
+    kernel32.SetConsoleMode.argtypes = [W.HANDLE, W.DWORD]
+    out, mode = kernel32.GetStdHandle(W.DWORD(-11)), W.DWORD()
+    return bool(kernel32.GetConsoleMode(out, C.byref(mode)) and kernel32.SetConsoleMode(out, mode.value | 0x0004))

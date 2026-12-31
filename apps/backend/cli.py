@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import secrets
 import socket
 import sys
@@ -16,6 +17,7 @@ from shared.version import __version__
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 7717
+SUPPORT_URL = "https://buymeacoffee.com/basilearuban"
 
 
 def _running(port: int) -> bool:
@@ -49,6 +51,36 @@ def _open(url: str, window: bool) -> None:
     webbrowser.open(url)
 
 
+def _support_note(encoding: str | None, colour: bool) -> str:
+    lines = ["", "Enjoying Agent Periscope?", "",
+             "If it helps you feel safe and secure while AI agents", "work on your computer, you can support the project", "with a coffee.", "",
+             SUPPORT_URL, "", "Thank you!", ""]
+    tl, tr, bl, br, h, v = "╭╮╰╯─│"
+    try:
+        "╭╮╰╯─│".encode(encoding or "ascii")
+    except (UnicodeEncodeError, LookupError):  # Output sent to a file or an older console.
+        tl, tr, bl, br, h, v = "++++-|"
+    amber, bold, off = ("\x1b[33m", "\x1b[1m", "\x1b[0m") if colour else ("", "", "")
+    width = max(map(len, lines)) + 6
+    out = [f"  {amber}{tl}{h * width}{tr}{off}"]
+    for line in lines:
+        text = f"   {line}".ljust(width)
+        if line == lines[1]:
+            text = f"{bold}{text}{off}"
+        elif line == SUPPORT_URL:
+            text = f"{amber}{text}{off}"
+        out.append(f"  {amber}{v}{off}{text}{amber}{v}{off}")
+    out.append(f"  {amber}{bl}{h * width}{br}{off}")
+    return "\n".join(out)
+
+
+def _print_support() -> None:
+    from native import system_api
+
+    colour = sys.stdout.isatty() and "NO_COLOR" not in os.environ and system_api.enable_colour()
+    print(_support_note(sys.stdout.encoding, colour) + "\n", flush=True)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(prog="periscope", description="See what AI agents and programs do on this computer. Everything stays local.")
     ap.add_argument("--port", type=int, help=f"local port (default {DEFAULT_PORT}, or the next free one)")
@@ -80,7 +112,8 @@ def main() -> None:
         old = {}
     if old.get("port") and _running(old["port"]):
         url = f"http://{HOST}:{old['port']}"
-        print(f"Agent Periscope is already running at {url}")
+        print(f"\n  Agent Periscope is already running at {url}\n")
+        _print_support()
         if not args.no_browser:
             _open(url, args.window)
         return
@@ -96,6 +129,7 @@ def main() -> None:
     start_collectors(engine)
     url = f"http://{HOST}:{port}"
     print(f"\n  Agent Periscope is watching.\n\n  Open  {url}\n  Data  {home}\n\n  Press Ctrl+C to stop.\n", flush=True)
+    _print_support()
 
     def opener():
         while not server.started:
