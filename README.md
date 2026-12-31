@@ -10,6 +10,43 @@
   <em>If Agent Periscope helps you feel safe and secure while AI agents work on your computer,<br>you can support the project with a coffee. Thank you!</em>
 </p>
 
+---
+
+## 🚀 Run it
+
+### ⚡ One command
+
+With [uv](https://docs.astral.sh/uv/) and [Git](https://git-scm.com/) installed, paste this into a terminal:
+
+```powershell
+uvx --from git+https://github.com/BasileaRuban/Agent-Periscope.git periscope
+```
+
+### 📦 Nothing installed yet? Use the ZIP file
+
+| Step | What to do |
+|:---:|---|
+| **1** | On the GitHub page, choose **Code**, then **Download ZIP** |
+| **2** | Extract the ZIP file |
+| **3** | Open **`start.cmd`** in the extracted folder |
+
+`start.cmd` installs uv if it is missing, and uv downloads Python. You do not need Git.
+
+Periscope then opens in your browser. Press `Ctrl+C` in the terminal to stop it.
+
+<details>
+<summary><b>Good to know</b></summary>
+
+- The first start needs an internet connection and can take a minute.
+- Windows may ask you to confirm before it opens a downloaded file.
+- uv is installed with Windows Package Manager (winget), which is included in current Windows 10 and 11. Without winget, [install uv](https://docs.astral.sh/uv/) yourself and open `start.cmd` again.
+
+</details>
+
+---
+
+## What it is
+
 AI coding agents run commands, change files and open network connections on your behalf, often faster than you can follow. Agent Periscope shows that activity live, connects each action to the agent that caused it, and alerts you when something looks risky.
 
 It watches ordinary programs too, so an agent does not need any special support to be visible. Everything runs and stays on your own computer.
@@ -229,28 +266,4 @@ Agent-Periscope/
 ├── tests/                   # Unit, integration and browser tests
 ├── docs/images/             # Pictures in this README
 └── start.cmd                # Installs uv if missing, then starts Periscope
-```
-
----
-
-## Start
-
-You do not need to install Python or Git first. An internet connection is needed the first time.
-
-1. On the GitHub page, choose **Code**, then **Download ZIP**.
-2. Extract the ZIP file.
-3. Open `start.cmd` in the extracted folder.
-
-| Needed | If it is missing |
-|---|---|
-| **uv** | `start.cmd` installs it with Windows Package Manager (winget), which is included in current Windows 10 and 11. Without winget, [install uv](https://docs.astral.sh/uv/) yourself and open `start.cmd` again |
-| **Python** | uv downloads a suitable version |
-| **Git** | Not needed for the ZIP file |
-
-Windows may ask you to confirm before it opens a downloaded file.
-
-If you already have uv and [Git](https://git-scm.com/), one command is enough:
-
-```powershell
-uvx --from git+https://github.com/BasileaRuban/Agent-Periscope.git periscope
 ```
