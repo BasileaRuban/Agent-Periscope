@@ -5,11 +5,12 @@ description = "Local-only monitor for AI agents and the processes, files and con
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-  "fastapi>=0.115",
-  "uvicorn>=0.32",
-  "websockets>=13",
-  "psutil>=6.1",
-  "watchdog>=6.0",
+  "fastapi>=0.170",
+  "uvicorn>=0.58",
+  "websockets>=17",
+  "psutil>=7.2",
+  "sqlcipher3>=0.7",
+  "watchdog>=7.1",
 ]
 
 [project.scripts]

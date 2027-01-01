@@ -33,8 +33,8 @@ def router(engine) -> APIRouter:
             w.writerow(cols + ["attributes"])
             for r in rows:
                 cells = [str(r[c] if r[c] is not None else "") for c in cols] + [json.dumps(r["attributes"])]
-                # A leading = + - @ would run as a formula when the file is opened in Excel.
-                w.writerow(["'" + c if c[:1] in "=+-@" and c else c for c in cells])
+                # A leading = + - @ or control character would run as a formula when the file is opened in Excel.
+                w.writerow(["'" + c if c[:1] in "=+-@\t\r\n" and c else c for c in cells])
             return Response("\ufeff" + buf.getvalue(), media_type="text/csv", headers={"Content-Disposition": f"attachment; filename={name}.csv"})
         return Response(json.dumps(rows, indent=1), media_type="application/json", headers={"Content-Disposition": f"attachment; filename={name}.json"})
 

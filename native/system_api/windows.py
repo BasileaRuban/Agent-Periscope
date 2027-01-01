@@ -265,13 +265,15 @@ def tcp_connections() -> list:
     return psutil.net_connections("tcp")
 
 
+# The full path, because Windows would otherwise look in the current folder first.
+POWERSHELL = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
 _DNS_COMMAND = ("Get-DnsClientCache -Type A,AAAA -ErrorAction SilentlyContinue | "
                 "Select-Object Entry,Data,@{n='T';e={[int]$_.Type}} | ConvertTo-Json -Compress")
 
 
 def dns_names() -> dict[str, str]:
     """Address to name, from what Windows has already looked up. Sends no DNS query."""
-    out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", _DNS_COMMAND], capture_output=True, timeout=30,
+    out = subprocess.run([POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", _DNS_COMMAND], capture_output=True, timeout=30,
                          creationflags=subprocess.CREATE_NO_WINDOW).stdout
     rows = json.loads(out.decode("utf-8", "replace") or "[]")
     return {r["Data"]: r["Entry"].rstrip(".") for r in (rows if isinstance(rows, list) else [rows])
@@ -317,6 +319,38 @@ def app_window(url: str) -> bool:
             subprocess.Popen([str(edge), f"--app={url}", "--window-size=1440,920"])
             return True
     return False
+
+
+class _Blob(C.Structure):
+    _fields_ = [("size", W.DWORD), ("data", C.POINTER(C.c_char))]
+
+
+_crypt32 = C.WinDLL("crypt32", use_last_error=True)
+for _f in (_crypt32.CryptProtectData, _crypt32.CryptUnprotectData):
+    _f.argtypes = [C.POINTER(_Blob), C.c_void_p, C.POINTER(_Blob), C.c_void_p, C.c_void_p, W.DWORD, C.POINTER(_Blob)]
+    _f.restype = W.BOOL
+
+
+def _dpapi(function, data: bytes) -> bytes:
+    def blob(b: bytes) -> _Blob:
+        return _Blob(len(b), C.cast(C.create_string_buffer(b, len(b)), C.POINTER(C.c_char)))
+
+    given, purpose, out = blob(data), blob(b"Agent Periscope history"), _Blob()
+    if not function(C.byref(given), None, C.byref(purpose), None, None, 1, C.byref(out)):  # 1: never show a window
+        raise C.WinError(C.get_last_error())
+    try:
+        return C.string_at(out.data, out.size)
+    finally:
+        kernel32.LocalFree(out.data)
+
+
+def protect(data: bytes) -> bytes:
+    """Lock data so that only this Windows account on this computer can open it."""
+    return _dpapi(_crypt32.CryptProtectData, data)
+
+
+def unprotect(data: bytes) -> bytes:
+    return _dpapi(_crypt32.CryptUnprotectData, data)
 
 
 def enable_colour() -> bool:

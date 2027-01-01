@@ -1,14 +1,17 @@
-"""SQLite (WAL) persistence. One locked writer, one read connection per thread."""
+"""Encrypted SQLite (WAL) persistence. One locked writer, one read connection per thread."""
 from __future__ import annotations
 
 import json
-import sqlite3
 import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
 
+from sqlcipher3.dbapi2 import Row
+
 from shared.schemas.events import Event
+
+from .vault import connect
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS events(
@@ -64,13 +67,14 @@ JSON_COLUMNS = {"attrs", "evidence", "facts", "body", "result", "target"}
 
 
 class Store:
-    def __init__(self, path: Path | str):
-        self.path = str(path)
+    def __init__(self, path: Path | str, key: bytes | None = None):
+        self.path, self._key = str(path), key
         self._lock = threading.RLock()
         self._local = threading.local()
-        self._w = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None, timeout=15)
+        self._w = connect(self.path, key)
         self._w.execute("PRAGMA journal_mode=WAL")
         self._w.execute("PRAGMA synchronous=NORMAL")
+        self._w.execute("PRAGMA secure_delete=ON")  # Overwrite deleted history instead of leaving it in the file.
         self._w.executescript(SCHEMA)
 
     @contextmanager
@@ -97,9 +101,9 @@ class Store:
     def query(self, sql: str, params=()) -> list[dict]:
         conn = getattr(self._local, "conn", None)
         if conn is None:
-            conn = sqlite3.connect(self.path, timeout=15, isolation_level=None, check_same_thread=False)
+            conn = connect(self.path, self._key)
             conn.execute("PRAGMA query_only=1")
-            conn.row_factory = sqlite3.Row
+            conn.row_factory = Row
             self._local.conn = conn
         out = []
         for row in conn.execute(sql, params).fetchall():

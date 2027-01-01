@@ -7,6 +7,8 @@ import time
 import uuid
 from collections import defaultdict, deque
 
+from integrations.signatures import process_kind
+
 from .policies import Policies
 
 CRASH_CODES = {
@@ -14,6 +16,8 @@ CRASH_CODES = {
     0xC0000374: "heap corruption", 0xC000001D: "illegal instruction", 0xC0000094: "divide by zero",
     0x80000003: "breakpoint", 0xE0434352: "unhandled .NET exception",
 }
+# Windows programs that end with this code as part of normal work. Any other code still counts.
+NORMAL_EXITS = {("backgroundtaskhost.exe", 1)}
 SHELL_TOOLS = {"bash", "powershell", "exec", "shell", "shell_command", "exec_command", "local_shell", "command"}
 
 
@@ -33,6 +37,10 @@ class Detector:
               confidence: str = "strong", evidence: list[str] = (), piid=None, session_id=None, agent_id=None) -> None:
         now, store = time.time(), self.e.store
         dedup = f"{policy['id']}|{key}"
+        severity = policy["severity"]
+        if policy["params"].get("low_for_others") and not agent_id:
+            severity = "low"
+            dedup += "|other"  # Never merge an agent's alert into a lower one.
         old = store.one("SELECT * FROM alerts WHERE dedup=? AND last>? AND status!='resolved' ORDER BY last DESC LIMIT 1",
                         (dedup, now - 600))
         if old:
@@ -47,13 +55,15 @@ class Detector:
             outcome = f"{policy['response'].removeprefix('propose_')} proposed, waiting for approval"
         store.upsert("alerts", "id", dict(
             id=aid, dedup=dedup, rule_id=policy["id"], rule_version=policy["version"], ts=now, last=now, count=1,
-            severity=policy["severity"], status="open", title=title, subject=subject, facts=json.dumps(facts),
+            severity=severity, status="open", title=title, subject=subject, facts=json.dumps(facts),
             inference=inference, confidence=confidence, recommendation=policy["recommendation"],
             evidence=json.dumps(list(evidence)), piid=piid, session_id=session_id, enforcement=outcome))
-        self.e.emit("SECURITY_ALERT", "policy-engine", title, severity=policy["severity"], process_instance_id=piid,
+        self.e.emit("SECURITY_ALERT", "policy-engine", title, severity=severity, process_instance_id=piid,
                     agent_session_id=session_id, agent_id=agent_id, attribution_confidence=confidence,
                     evidence_references=list(evidence),
                     attributes={"alert_id": aid, "policy": policy["id"], "policy_version": policy["version"], "subject": subject})
+        if severity in ("high", "critical"):
+            self.e.notify(f"{severity.capitalize()} alert: {policy['name']}", title, "security")
         if proposing:
             from native.control_broker.broker import request_action
             try:
@@ -117,12 +127,12 @@ class Detector:
                 self.alert(p, f"{parent}|{name}", f"{parent} started {name}", name,
                            [f"Parent process: {parent}", f"Command: {(a.get('cmdline') or 'not available')[:300]}"],
                            p["description"], evidence=[ev.event_id], piid=ev.process_instance_id)
-        if a.get("elevated") and ev.agent_id:
+        if a.get("elevated"):
             for p in self.e.policies.active("elevated"):
                 if not Policies.excepted(p, a.get("cmdline"), name):
-                    self.alert(p, f"{key}|{name}", f"{name} is elevated under an agent", name,
+                    self.alert(p, f"{key if ev.agent_id else ''}|{name}", f"{name} started with administrator rights", name,
                                ["Process token is elevated", f"Parent process: {parent or 'unknown'}"], p["description"],
-                               evidence=[ev.event_id], piid=ev.process_instance_id, session_id=ev.agent_session_id)
+                               evidence=[ev.event_id], piid=ev.process_instance_id, session_id=ev.agent_session_id, agent_id=ev.agent_id)
 
     def _exit(self, ev) -> None:
         a, name = ev.attributes, ev.attributes.get("name", "")
@@ -132,13 +142,26 @@ class Detector:
                 if not Policies.excepted(p, name):
                     self.alert(p, name, f"{name} crashed", name, [f"Exit code 0x{code:08X} ({CRASH_CODES[code]})"],
                                p["description"], "confirmed", [ev.event_id], ev.process_instance_id, ev.agent_session_id)
-        if code:
+        if code and (name.lower(), code) not in NORMAL_EXITS:
             for p in self.e.policies.active("restart"):
-                w = self._hit(("restart", name, ev.parent_process_instance_id), p["params"]["seconds"], ev.event_id)
+                row = self.e.store.one("SELECT cmdline FROM processes WHERE piid=?", (ev.process_instance_id,))
+                w = self._hit(("restart", name, ev.parent_process_instance_id), p["params"]["seconds"],
+                              (ev.event_id, code, row and row["cmdline"]))
                 if len(w) >= p["params"]["count"] and not Policies.excepted(p, name):
-                    self.alert(p, name, f"{name} keeps failing and restarting", name,
-                               [f"{len(w)} non-zero exits in {p['params']['seconds']} seconds"], p["description"],
-                               evidence=[i for _, i in w], session_id=ev.agent_session_id)
+                    commands, parent = {x[2] for _, x in w}, self.e.procs.get(ev.parent_process_instance_id)
+                    if len(commands) > 1:
+                        kind, title = "commands", f"{len(w)} {name} commands failed close together"
+                    elif process_kind(name) == "shell":
+                        kind, title = "same", f"The same {name} command keeps failing"
+                    else:
+                        kind, title = "restart", f"{name} keeps failing and restarting"
+                    facts = [f"{len(w)} ended with an error within {p['params']['seconds']} seconds",
+                             f"Exit codes: {', '.join(str(c) for c in sorted({x[1] for _, x in w}))}", f"Started by: {parent.name if parent else 'unknown'}"]
+                    shown = next((c for c in commands if c), None)
+                    if shown:
+                        facts.append(f"{'For example' if len(commands) > 1 else 'Command'}: {shown[:200]}")
+                    self.alert(p, f"{name}|{kind}", title, name, facts, p["description"],
+                               evidence=[x[0] for _, x in w], session_id=ev.agent_session_id, agent_id=ev.agent_id)
 
     def _tool(self, ev) -> None:
         a, sid = ev.attributes, ev.agent_session_id
@@ -210,10 +233,10 @@ class Detector:
                 if not Policies.excepted(p, name, dest):
                     self.alert(p, f"{name}|{a['lport']}", f"{ip} connected to {name} on port {a['lport']}", name,
                                [f"Local port {a['lport']} was listening"], p["description"], "strong", **common)
-        elif ev.agent_id:
+        else:
             for p in self.e.policies.active("net_port"):
                 if port not in p["params"]["ports"] and not Policies.excepted(p, name, dest):
-                    self.alert(p, f"{name}|{dest}", f"{name} connected to {dest}", dest,
+                    self.alert(p, f"{name}|{dest}|{ev.agent_id}", f"{name} connected to {dest}", dest,
                                [f"Port {port} is not in the expected list"], p["description"], "strong", **common)
 
     # ---- sampled conditions -------------------------------------------

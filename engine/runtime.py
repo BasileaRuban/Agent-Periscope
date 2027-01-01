@@ -48,6 +48,9 @@ class Engine:
         self.detector = Detector(self)
         self.threads: list[threading.Thread] = []
         self.file_collector = None
+        self.notifier = None  # notify(title, text, link), set by the program that has a notification area
+        self.notified: deque = deque(maxlen=3)
+        self.held_back = 0
 
     # ---- events -------------------------------------------------------
     def emit(self, event_type: str, source: str, summary: str = "", proc: Proc | None = None, **kw) -> Event:
@@ -110,6 +113,7 @@ class Engine:
                         n, self._dropped_reported = self.dropped - self._dropped_reported, self.dropped
                         self.emit("TELEMETRY_GAP", "pipeline", f"{n} events were dropped because the queue was full",
                                   severity="medium", attributes={"dropped": n})
+                self.notify_rest(now)
                 if now - last_prune > 3600:
                     self.store.prune(self.settings["retention_days"])
                     last_prune = now
@@ -118,6 +122,31 @@ class Engine:
                 time.sleep(0.5)
         while self.pump(0.05):
             pass
+
+    # ---- notifications --------------------------------------------------
+    def notify(self, title: str, text: str, link: str = "") -> None:
+        """Show a Windows notification. After three in a minute the rest are counted and announced together."""
+        if not self.notifier or not self.settings["notifications"]:
+            return
+        now = time.time()
+        if self.held_back or (len(self.notified) == self.notified.maxlen and now - self.notified[0] < 60):
+            self.held_back += 1
+            return
+        self.notified.append(now)
+        self._show(title, text, link)
+
+    def notify_rest(self, now: float) -> None:
+        if self.held_back and now - self.notified[0] >= 60:
+            n, self.held_back = self.held_back, 0
+            self.notified.append(now)
+            if self.notifier and self.settings["notifications"]:
+                self._show("Agent Periscope", f"{n} more high or critical {'alert' if n == 1 else 'alerts'}. Open the Security Centre to see them.", "security")
+
+    def _show(self, *what) -> None:
+        try:
+            self.notifier(*what)
+        except Exception:
+            log.exception("Notification failed")
 
     # ---- state --------------------------------------------------------
     def set_health(self, name: str, status: str, detail: str = "", **extra) -> None:

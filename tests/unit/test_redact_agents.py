@@ -1,3 +1,4 @@
+import json
 import pytest
 
 from integrations.signatures import identify, process_kind
@@ -50,3 +51,39 @@ def test_agent_identification(name, exe, cmd, expected):
 def test_custom_agent_rule():
     assert identify("python.exe", "", "python my_bot.py", ["My bot = my_bot.py"])["name"] == "My bot"
     assert process_kind("python3.12.exe") == "runtime"
+
+
+@pytest.mark.parametrize("text", [
+    'curl -d {"user":"a","password":"SAMPLE-value-1"}', 'curl -d "{\\"api_key\\":\\"SAMPLE-value-1\\"}"', "curl -s -u bob:SAMPLE-value-1 https://example.test",
+    "app --pass SAMPLE-value-1", "x AccountKey=SAMPLE-value-1;y", "Server=a;Uid=b;Pwd=SAMPLE-value-1;", "https://example.test/f?sv=1&sig=SAMPLE-value-1",
+    "Authorization: Basic U0FNUExFLXZhbHVlLTE=", "x " + "gl" + "pat-" + "SAMPLEvalue1" * 2, "x " + "np" + "m_" + "SAMPLEvalue1" * 3,
+])
+def test_more_secret_forms_are_masked(text):
+    from engine.event_normalizer.redact import redact
+    out, found = redact(text)
+    assert "SAMPLE" not in out and "U0FN" not in out and found
+    assert redact(out) == (out, [])  # masking twice changes nothing
+
+
+@pytest.mark.parametrize("text", ["PWD=/home/x npm test", "git commit -m 'token: fix'", "curl -u $USER:$PASS https://x", '{"token": "$TOKEN"}', "pytest --passthrough x", "https://x/?key=1&page=2"])
+def test_ordinary_text_is_left_alone(text):
+    from engine.event_normalizer.redact import redact
+    assert redact(text) == (text, [])
+
+
+def test_own_link_is_hidden_without_an_alert():
+    from engine.event_normalizer.redact import redact
+    out, found = redact("msedge.exe http://127.0.0.1:7717/#key=" + "a1" * 20)
+    assert "a1a1" not in out and not found
+
+
+def test_old_history_is_masked_once_and_removed_from_the_file(engine):
+    from pathlib import Path
+
+    from engine.event_normalizer.remask import remask
+    old = '{"password":"SAMPLE-value-1"}'
+    engine.store.write("INSERT INTO processes(piid,cmdline) VALUES('p',?)", (old,))
+    engine.store.write("INSERT INTO events(event_id,attrs) VALUES('e',?)", (json.dumps({"deep": [{"cmd": old}], "n": 1}),))
+    assert remask(engine.store) == 2 and remask(engine.store) == 0
+    assert engine.store.one("SELECT attrs FROM events")["attrs"]["n"] == 1
+    assert not any(b"SAMPLE-value-1" in f.read_bytes() for f in Path(engine.store.path).parent.glob("periscope.db*"))

@@ -21,14 +21,14 @@ READS = [
 
 @pytest.fixture
 def client(engine):
-    return TestClient(create_app(engine, "tok"), base_url="http://127.0.0.1:7717")
+    return TestClient(create_app(engine, "tok"), base_url="http://127.0.0.1:7717", headers=H)
 
 
 def test_only_local_hosts_and_token(client):
     assert client.get("/api/v1/system").status_code == 200
     for host in ("evil.com", "127.0.0.1.evil.com", ""):
         assert client.get("/api/v1/system", headers={"Host": host}).status_code == 403
-    assert client.patch("/api/v1/settings", json={"mode": "control"}).status_code == 401
+    assert client.patch("/api/v1/settings", json={"mode": "control"}, headers={"X-Periscope-Token": "wrong"}).status_code == 401
     assert client.patch("/api/v1/settings", json={"mode": "control"}, headers=H).json()["mode"] == "control"
     assert "default-src 'self'" in client.get("/").headers["content-security-policy"]
 
@@ -42,9 +42,46 @@ def test_shutdown_needs_the_token(engine):
     assert client.post("/api/v1/shutdown", headers=H).status_code == 200 and stopped
 
 
+def test_nothing_can_be_read_without_the_key(client):
+    for path in [r for r in READS if r != "models"] + ["events/export?format=json", "openapi.json"]:
+        for key in ("", "wrong"):
+            assert client.get("/api/v1/" + path, headers={"X-Periscope-Token": key}).status_code == 401, path
+    page = client.get("/", headers={"X-Periscope-Token": ""})
+    assert page.status_code == 200 and "tok\"" not in page.text
+
+
+def test_encryption_settings(engine, tmp_path):
+    from apps.backend.vault import Vault
+    (tmp_path / "v").mkdir()
+    vault = Vault(tmp_path / "v")
+    vault.unlock(None, print)
+    c = TestClient(create_app(engine, "tok", vault), base_url="http://127.0.0.1:7717", headers=H)
+
+    def post(path, **body):
+        return c.post("/api/v1/encryption" + path, json=body)
+    assert c.get("/api/v1/encryption").json()["recovery"] is False
+    assert c.get("/api/v1/encryption", headers={"X-Periscope-Token": ""}).status_code == 401
+    assert post("/password", new="long enough one").status_code == 400
+    code = post("/recovery").json()["recovery_key"]
+    assert post("/password", new="long enough one").json()["password"] is True
+    assert post("/password/remove", current="wrong").status_code == 403
+    assert post("/password/remove", current="long enough one").json()["password"] is False
+    kept = json.dumps(engine.store.query("SELECT * FROM audit"))
+    assert "refused" in kept and code not in kept and "long enough" not in kept
+
+
+def test_large_or_unsized_requests_are_refused(client):
+    assert client.post("/v1/traces", content=b"x" * 8_000_001, headers={"Content-Type": "application/json"}).status_code == 413
+    assert client.post("/v1/traces", content=iter([b"{}"]), headers={"Content-Type": "application/json"}).status_code == 413
+
+
 def test_websocket_rejects_other_origins(client):
-    def connect(origin):
-        return client.websocket_connect("/api/v1/stream", headers={"Origin": origin, "Host": "127.0.0.1:7717"})
+    def connect(origin, key="tok"):
+        return client.websocket_connect("/api/v1/stream", subprotocols=["periscope", key], headers={"Origin": origin, "Host": "127.0.0.1:7717"})
+
+    with pytest.raises(Exception):
+        with connect("http://127.0.0.1:7717", "wrong") as ws:
+            ws.receive_text()
 
     with pytest.raises(Exception):
         with connect("http://evil.com") as ws:
@@ -159,7 +196,7 @@ def test_protected_and_reused_pids(client, engine, victim):
 def test_live_process_lifecycle(engine, victim, drain):
     _, collector = victim
     collector._attribute, original = lambda p: (original(p), setattr(p, "is_self", False)), collector._attribute
-    child = subprocess.Popen([sys.executable, "-c", "import time,sys; time.sleep(1); sys.exit(7)", "--password", "hunter2x"])
+    child = subprocess.Popen([sys.executable, "-c", "import time,sys; time.sleep(1); sys.exit(7)", "periscope-self-test", "--password", "hunter2x"])
     time.sleep(0.4)
     collector.tick()
     child.wait(5)

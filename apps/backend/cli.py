@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import logging
 import os
@@ -106,6 +107,7 @@ def main() -> None:
     ap.add_argument("action", nargs="?", choices=("start", "stop"), default="start", help="start (default) or stop Periscope")
     ap.add_argument("--port", type=int, help=f"local port (default {DEFAULT_PORT}, or the next free one)")
     ap.add_argument("--no-browser", action="store_true", help="do not open the interface")
+    ap.add_argument("--no-notifications", action="store_true", help="no Windows notifications and no icon near the clock")
     ap.add_argument("--window", action="store_true", help="open in its own app window (Microsoft Edge)")
     ap.add_argument("--version", action="version", version=f"Agent Periscope {__version__}")
     args = ap.parse_args()
@@ -115,12 +117,14 @@ def main() -> None:
 
     import uvicorn
 
+    from engine.event_normalizer.remask import remask
     from engine.runtime import Engine
     from shared.paths import data_dir
 
     from .app import create_app
     from .monitor import start_collectors
     from .store import Store
+    from .vault import Locked, Vault, starting
 
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s")
     # The Windows event loop logs a harmless traceback whenever a browser tab closes its socket abruptly.
@@ -135,31 +139,53 @@ def main() -> None:
         sys.exit(_stop(old))
     if old.get("port") and _running(old["port"]):
         url = f"http://{HOST}:{old['port']}"
-        print(f"\n  Agent Periscope is already running at {url}\n")
+        url += f"/#key={old.get('token', '')}"
+        print(f"\n  Agent Periscope is already running.\n\n  Open  {url}\n")
         _print_support()
         if not args.no_browser:
             _open(url, args.window)
         return
 
+    vault = Vault(home)
+    try:
+        with starting(home):
+            vault.unlock(lambda prompt: getpass.getpass("  " + prompt), lambda text: print("  " + text, flush=True))
+    except Locked as exc:
+        sys.exit(f"  {exc}")
+    except (EOFError, KeyboardInterrupt):
+        sys.exit("\n  Cancelled. The history stays locked.")
     sock = _bind(args.port or DEFAULT_PORT, args.port is not None)
     port = sock.getsockname()[1]
     token = old.get("token") or secrets.token_urlsafe(32)
     endpoint.write_text(json.dumps({"port": port, "token": token}), "utf-8")
-    engine = Engine(Store(home / "periscope.db"))
-    app = create_app(engine, token)
+    store = Store(vault.db, vault.key)
+    if remask(store):
+        print("  Hidden more passwords and keys in the stored history.", flush=True)
+    engine = Engine(store)
+    app = create_app(engine, token, vault)
     server = uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False, ws_max_size=65536,
                                            timeout_graceful_shutdown=2))
     app.state.stop = lambda: setattr(server, "should_exit", True)
     engine.start()
     start_collectors(engine)
     url = f"http://{HOST}:{port}"
-    print(f"\n  Agent Periscope is watching.\n\n  Open  {url}\n  Data  {home}\n\n  Press Ctrl+C to stop.\n", flush=True)
+    page = f"{url}/#key={token}"
+    print(f"\n  Agent Periscope is watching.\n\n  Open  {page}\n  Data  {home}\n\n  Press Ctrl+C to stop.\n", flush=True)
+    if not vault.status()["recovery"]:
+        print("  Your history is encrypted. Make a recovery key under System Health, in case Windows is ever reset.\n", flush=True)
     _print_support()
+
+    tray = None
+    if not args.no_notifications:
+        from native.notifications.tray import Tray
+
+        tray = Tray(page, app.state.stop).start()
+        engine.notifier = tray.notify
 
     def opener():
         while not server.started:
             time.sleep(0.1)
-        _open(url, args.window)
+        _open(page, args.window)
 
     if not args.no_browser:
         threading.Thread(target=opener, daemon=True).start()
@@ -169,6 +195,9 @@ def main() -> None:
         pass
     finally:
         print("  Stopping…", flush=True)
+        engine.notifier = None
+        if tray:
+            tray.close()
         engine.shutdown()
 
 

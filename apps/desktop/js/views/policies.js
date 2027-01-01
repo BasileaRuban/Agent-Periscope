@@ -18,7 +18,7 @@ export const policies = {
     el.addEventListener("click", async e => { const id = e.target.closest("[data-edit]")?.dataset.edit; if (id) edit(rows.find(p => p.id === id)); });
     async function edit(p) {
       const hist = await api(`/policies/${p.id}/history`), d = $("#dialog"), lines = v => v.join("\n"), split = s => s.split("\n").map(x => x.trim()).filter(Boolean);
-      const NAMES = { patterns: "Patterns (regular expressions, one per line)", agents_only: "Only for commands run by agents", deny: "Denied destinations (domain, IP or range, one per line)", ports: "Expected ports (one per line)", parents: "Parent programs (one per line)", children: "Child programs (one per line)", count: "How many", seconds: "Within how many seconds", percent: "Percent", z: "Standard deviations", min_samples: "Samples needed" };
+      const NAMES = { patterns: "Patterns (regular expressions, one per line)", agents_only: "Only for commands run by agents", low_for_others: "Use low severity when the program does not belong to an agent", deny: "Denied destinations (domain, IP or range, one per line)", ports: "Expected ports (one per line)", parents: "Parent programs (one per line)", children: "Child programs (one per line)", count: "How many", seconds: "Within how many seconds", percent: "Percent", z: "Standard deviations", min_samples: "Samples needed" };
       const fields = Object.entries(p.params).filter(([k]) => k !== "event" && k !== "min_samples");
       const pick = confirmBox(html`<h2>${p.name}</h2><div class="soft">${p.description}</div>
         <label class="field"><span>Severity</span><select name="severity">${["low", "medium", "high", "critical"].map(s => html`<option ${s === p.severity ? "selected" : ""}>${s}</option>`)}</select></label>

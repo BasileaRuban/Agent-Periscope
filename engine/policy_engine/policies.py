@@ -35,12 +35,12 @@ DEFAULTS = [
        patterns=[r"vssadmin(?:\.exe)?\s+delete\s+shadows", r"\bformat(?:\.com)?\s+[a-z]:(?:\s|$)", r"\bcipher(?:\.exe)?\s+/w",
                  r"wbadmin(?:\.exe)?\s+delete", r"\bbcdedit(?:\.exe)?\s+/(?:set|delete)", r"\bdiskpart(?:\.exe)?\b.*?/s",
                  r"\bClear-Disk\b", r"rm\s+-(?:rf|fr)\s+(?:/|~|/c/?|[a-z]:[\\/]?)[\"']?(?:\s|$)"], agents_only=False),
-    _p("destructive-delete", "Forced delete by an agent", "Destructive", "command", "medium",
-       "An agent ran a recursive forced delete or discarded version-control work.",
+    _p("destructive-delete", "Forced delete", "Destructive", "command", "medium",
+       "A recursive forced delete, or a command that discards version-control work.",
        "Confirm the target path. Restore from version control or backup if it was wrong.",
        patterns=[r"\brm\s+-(?:\w*r\w*f|\w*f\w*r)\w*\b", r"remove-item\b(?=.*-recurse)(?=.*-force)", r"\brmdir\s+/s\b",
                  r"\bdel\s+/[sfq]", r"git\s+reset\s+--hard", r"git\s+clean\s+-\w*f", r"git\s+push\b.*(?:--force\b|\s-f\b)",
-                 r"\bdrop\s+(?:table|database)\b"], agents_only=True),
+                 r"\bdrop\s+(?:table|database)\b"], agents_only=False, low_for_others=True),
     _p("lolbin", "System tool used to fetch code", "Execution", "command", "high",
        "A trusted Windows tool was used in a way that downloads or runs remote code.",
        "Verify the address and the parent process.",
@@ -51,9 +51,9 @@ DEFAULTS = [
        "Treat the open document as untrusted until you have checked it.",
        parents=["winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe", "onenote.exe", "acrord32.exe", "acrobat.exe"],
        children=["powershell.exe", "pwsh.exe", "cmd.exe", "wscript.exe", "cscript.exe", "mshta.exe", "bash.exe"]),
-    _p("elevated-agent", "Elevated process under an agent", "Privilege", "elevated", "high",
-       "A process started by an agent is running with administrator rights.",
-       "Confirm you approved the elevation.", ),
+    _p("elevated-agent", "Program with administrator rights", "Privilege", "elevated", "high",
+       "A program started with administrator rights. Windows does not always let Periscope see this.",
+       "Confirm that you expected it.", low_for_others=True),
     _p("secret-in-args", "Secret in a command", "Secrets", "secret", "medium",
        "A command line contained something that looks like a credential. Periscope stored it masked.",
        "Use an environment variable or secret store, and rotate the credential if it was shared."),
@@ -75,9 +75,9 @@ DEFAULTS = [
     _p("net-deny", "Denied destination", "Network", "net_deny", "high",
        "A process connected to a destination on your deny list. The connection was observed, not blocked.",
        "Stop the process if this was unexpected.", deny=[]),
-    _p("net-port", "Agent used an unusual port", "Network", "net_port", "low",
-       "A process under an agent connected to a public address on a port outside the expected list.",
-       "Check the destination and what the agent was doing.", ports=[22, 53, 80, 443, 853, 8080, 8443, 9418]),
+    _p("net-port", "Unusual network port", "Network", "net_port", "low",
+       "A program connected to a public address on a port outside the expected list.",
+       "Check the destination and what the program was doing.", ports=[22, 53, 80, 443, 853, 8080, 8443, 9418]),
     _p("net-inbound", "Inbound connection from the internet", "Network", "net_inbound", "medium",
        "A public address connected to a port that is open on this computer.",
        "Confirm the listening program should be reachable."),
@@ -89,7 +89,7 @@ DEFAULTS = [
        "Several tool calls in one session failed close together.", "Open the session to see what is failing.",
        count=6, seconds=300),
     _p("restart-loop", "Restart loop", "Stability", "restart", "low",
-       "The same program keeps exiting with an error and starting again.", "Check the program's own log.",
+       "A program keeps ending with an error and starting again, or many of its commands fail close together.", "Check the program's own log.",
        count=8, seconds=60),
     _p("crash", "Process crashed", "Stability", "crash", "low",
        "A process ended with a Windows fault code.", "Check Windows Event Viewer for details."),
@@ -111,7 +111,8 @@ class Policies:
         self.items: dict[str, dict] = {}
         have = {r["id"]: r for r in store.query("SELECT * FROM policies")}
         for p in DEFAULTS:
-            if p["id"] not in have:
+            # Version 1 was never edited, so it follows the built-in policy. Edited policies are kept as they are.
+            if p["id"] not in have or have[p["id"]]["version"] == 1 and have[p["id"]]["body"] != p:
                 self._save(p, 1)
             else:
                 self.items[p["id"]] = {**p, **have[p["id"]]["body"], "version": have[p["id"]]["version"]}

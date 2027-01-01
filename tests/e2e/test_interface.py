@@ -25,11 +25,13 @@ def url(home):
         port = s.getsockname()[1]
     # Empty agent folders keep the developer's own sessions out of the test.
     env = {**os.environ, "PERISCOPE_HOME": str(home), "CLAUDE_CONFIG_DIR": str(home / "none"), "CODEX_HOME": str(home / "none"), "PYTHONUTF8": "1"}
-    server = subprocess.Popen([sys.executable, "-m", "apps.backend.cli", "--no-browser", "--port", str(port)], env=env)
+    server = subprocess.Popen([sys.executable, "-m", "apps.backend.cli", "--no-browser", "--no-notifications", "--port", str(port)], env=env)
     base = f"http://127.0.0.1:{port}/"
     for _ in range(80):
         try:
-            if json.load(urllib.request.urlopen(base + "api/v1/system", timeout=1))["system"]:
+            key = json.loads((home / "endpoint.json").read_text("utf-8"))["token"]
+            ask = urllib.request.Request(base + "api/v1/system", headers={"X-Periscope-Token": key})
+            if json.load(urllib.request.urlopen(ask, timeout=1))["system"]:
                 break
         except OSError:
             pass
@@ -63,8 +65,10 @@ def browser():
 
 
 @pytest.fixture
-def page(browser, url):
+def page(browser, url, home):
     context = browser.new_context(viewport={"width": 1440, "height": 900}, base_url=url)
+    key = json.loads((home / "endpoint.json").read_text("utf-8"))["token"]
+    context.add_init_script(f"localStorage.setItem('periscope-key', '{key}')")
     page = context.new_page()
     page.set_default_timeout(8000)
     problems, hosts = [], set()
@@ -144,3 +148,45 @@ def test_fits_a_phone(page):
     page.goto("/")
     page.locator(".log-row").first.wait_for()
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
+
+
+def test_page_is_locked_without_the_key_and_opens_with_the_link(browser, url, home):
+    context = browser.new_context(base_url=url)
+    page = context.new_page()
+    page.goto("/")
+    expect(page.locator("#locked")).to_be_visible()
+    key = json.loads((home / "endpoint.json").read_text("utf-8"))["token"]
+    assert key not in page.content()
+    page = context.new_page()
+    page.goto(f"/#key={key}&to=security")
+    expect(page.locator("#title")).to_have_text("Security Centre")
+    expect(page.locator("#link")).to_contain_text("Live")
+    assert key not in page.url and page.locator("#locked").count() == 0
+    context.close()
+
+
+def test_export_downloads_a_file(page):
+    page.goto("/#/system")
+    with page.expect_download() as got:
+        page.click("[data-export=csv]")
+    assert got.value.suggested_filename.endswith(".csv")
+
+
+def test_recovery_key_and_password_from_the_screen(page, home):
+    page.goto("/#/system")
+    page.click("[data-enc=password]")  # asks for a recovery key first
+    page.click("#dialog >> text=Show the key")
+    code = page.locator("#rkey").inner_text()
+    assert len(code) == 39
+    page.click("#dialog >> text=I have saved it")
+    page.fill("#dialog [name=new]", "sample password one")
+    page.fill("#dialog [name=again]", "sample password one")
+    page.click("#dialog >> text=Save")
+    page.locator("[data-enc=remove]").click()
+    assert code not in page.content()
+    page.fill("#dialog [name=current]", "sample password one")
+    page.click("#dialog button:text-is('Turn off')")
+    expect(page.locator("[data-enc=remove]")).to_have_count(0)
+    saved = json.loads((home / "database.key").read_text("utf-8"))
+    assert saved["recovery"] and saved["windows"] and not saved["password"]
+    assert (home / "periscope.db").read_bytes()[:6] != b"SQLite"

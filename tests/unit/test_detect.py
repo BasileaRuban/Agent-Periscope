@@ -28,20 +28,81 @@ def test_command_rules_match(engine, drain, cmd, rule):
 
 @pytest.mark.parametrize("cmd", [
     "powershell.exe -NoProfile -Command Get-Process", "powershell -ExecutionPolicy Bypass -File build.ps1", "git log --format=%H",
-    "npm run format c", "dotnet format src", "curl https://example.com -o a.zip", "rm -rf ./build", "powershell -Encoding utf8 -c dir",
+    "npm run format c", "dotnet format src", "curl https://example.com -o a.zip", "rm ./build/a.txt", "powershell -Encoding utf8 -c dir",
 ])
 def test_ordinary_commands_do_not_alert(engine, drain, cmd):
     start(engine, cmd)
     assert drain() == []
 
 
-def test_forced_delete_only_alerts_for_agents(engine, drain):
-    start(engine, "rm -rf ./build", "bash.exe")
-    assert drain() == []
-    start(engine, "rm -rf ./build", "bash.exe", agent="claude-code")
+@pytest.mark.parametrize("agent,severity", [(None, "low"), ("claude-code", "medium")])
+def test_forced_delete_covers_every_program(engine, drain, agent, severity):
+    start(engine, "rm -rf ./build", "bash.exe", agent=agent)
     alerts = drain()
-    assert [a["rule_id"] for a in alerts] == ["destructive-delete"]
+    assert [(a["rule_id"], a["severity"]) for a in alerts] == [("destructive-delete", severity)]
     assert alerts[0]["evidence"] and alerts[0]["facts"] and alerts[0]["enforcement"] == "observed only"
+
+
+def test_agent_alert_is_not_hidden_by_an_ordinary_one(engine, drain):
+    for agent in (None, "claude-code"):
+        start(engine, "rm -rf ./build", "bash.exe", agent=agent)
+    assert sorted(a["severity"] for a in drain()) == ["low", "medium"]
+
+
+@pytest.mark.parametrize("agent,severity", [(None, "low"), ("codex", "high")])
+def test_administrator_rights_cover_every_program(engine, drain, agent, severity):
+    start(engine, "tool", "tool.exe", agent=agent, elevated=True)
+    assert [(a["rule_id"], a["severity"]) for a in drain()] == [("elevated-agent", severity)]
+
+
+def fail(engine, add_proc, name, commands, code=1, count=8):
+    for i in range(count):
+        p = add_proc(500 + i, name, cmdline=commands[i % len(commands)])
+        engine.emit("PROCESS_EXIT", "test", proc=p, attributes={"name": name, "exit_code": code})
+
+
+@pytest.mark.parametrize("name,commands,title", [
+    ("server.exe", ["server.exe"], "server.exe keeps failing and restarting"),
+    ("bash.exe", ["bash -c x"], "The same bash.exe command keeps failing"),
+    ("bash.exe", ["bash -c x", "bash -c y"], "8 bash.exe commands failed close together"),
+])
+def test_repeated_failures_are_described_correctly(engine, drain, add_proc, name, commands, title):
+    fail(engine, add_proc, name, commands)
+    alerts = drain()
+    assert [(a["rule_id"], a["title"]) for a in alerts] == [("restart-loop", title)]
+    assert "Exit codes: 1" in alerts[0]["facts"] and len(alerts[0]["evidence"]) == 8
+
+
+def test_only_the_normal_windows_exit_is_ignored(engine, drain, add_proc):
+    fail(engine, add_proc, "backgroundTaskHost.exe", ["x"])
+    assert drain() == [] and engine.store.scalar("SELECT COUNT(*) FROM events") == 8  # still recorded
+    fail(engine, add_proc, "backgroundTaskHost.exe", ["x"], code=5)
+    assert [a["rule_id"] for a in drain()] == ["restart-loop"]
+
+
+def test_notifications_are_grouped_and_never_lost(engine, drain):
+    shown = []
+    engine.notifier = lambda *a: shown.append(a)
+    start(engine, "powershell.exe -WindowStyle Hidden -File a.ps1")
+    drain()
+    assert shown == []  # low severity
+    for i in range(5):
+        engine.emit("FILE_MODIFY", "test", attributes={"path": f"C:\\x\\{i}.pem", "sensitive": "test"})
+    assert len(drain()) == 6 and len(shown) == 3 and engine.held_back == 2
+    engine.notify_rest(time.time() + 61)
+    assert "2 more" in shown[-1][1] and engine.held_back == 0
+    engine.update_settings({"notifications": False})
+    engine.notify("t", "x")
+    assert len(shown) == 4
+
+
+def test_untouched_policies_follow_updates_and_edited_ones_stay(engine):
+    from engine.policy_engine.policies import BY_ID, Policies
+    old = {**BY_ID["net-port"], "name": "Old name"}
+    engine.policies._save(old, 1)
+    engine.policies._save({**BY_ID["lolbin"], "name": "Mine"}, 2)
+    fresh = Policies(engine.store).items
+    assert fresh["net-port"]["name"] == BY_ID["net-port"]["name"] and fresh["lolbin"]["name"] == "Mine"
 
 
 def test_office_shell_chain_and_secret(engine, drain):
@@ -101,7 +162,7 @@ def test_network_rules(engine, drain):
     connect(engine, "8.8.4.4", 4444, agent="codex")
     connect(engine, "8.8.4.4", 4444)
     connect(engine, "1.1.1.1", 50000, "inbound")
-    assert sorted(a["rule_id"] for a in drain()) == ["net-deny", "net-deny", "net-inbound", "net-port"]
+    assert sorted(a["rule_id"] for a in drain()) == ["net-deny", "net-deny", "net-inbound", "net-port", "net-port"]
 
 
 def test_destination_matching():

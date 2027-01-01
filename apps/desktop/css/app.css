@@ -88,7 +88,7 @@ h3{font-size:13px;font-weight:600;margin:0 0 6px;color:var(--ink-2)}
 .btn.small{padding:3px 9px;font-size:13px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
-input[type=text],input[type=search],input[type=number],select,textarea{background:var(--surface);border:1px solid var(--line-2);border-radius:6px;padding:6px 10px;min-width:0}
+input[type=text],input[type=search],input[type=number],input[type=password],select,textarea{background:var(--surface);border:1px solid var(--line-2);border-radius:6px;padding:6px 10px;min-width:0}
 input[type=search]{width:280px}
 textarea{width:100%;font:12px/1.6 var(--mono);resize:vertical}
 input::placeholder{color:var(--ink-3)}
@@ -231,3 +231,4 @@ dialog.palette{padding:0;width:min(620px,92vw);margin-top:12vh;overflow:hidden}
   .readout{grid-template-columns:110px minmax(0,1fr)}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#locked{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:var(--bg);text-align:center;padding:24px}

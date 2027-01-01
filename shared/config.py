@@ -16,6 +16,7 @@ def default_settings() -> dict:
         "resource_interval": 2.0,
         "retention_days": 7,
         "capture_arguments": True,
+        "notifications": True,
         "auto_watch_agents": True,
         "watch_paths": system_api.user_folders(),
         "sensitive_paths": [

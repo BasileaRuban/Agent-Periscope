@@ -1,4 +1,4 @@
-import { html, put, $, $$, api, toast, confirmBox, debounce, base } from "./ui.js";
+import { html, put, $, $$, api, toast, confirmBox, debounce, base, socket } from "./ui.js";
 import * as views from "./views/index.js";
 import { Drawer, act } from "./drawer.js";
 
@@ -59,7 +59,7 @@ addEventListener("unhandledrejection", e => { if (e.reason?.name !== "AbortError
 // ---- live stream
 let wait = 500;
 function connect() {
-  const ws = new WebSocket(`ws://${location.host}/api/v1/stream`), state = (c, t) => { const l = $("#link"); l.className = "link-state " + c; l.textContent = t; };
+  const ws = socket(), state = (c, t) => { const l = $("#link"); l.className = "link-state " + c; l.textContent = t; };
   ws.onopen = () => { wait = 500; state("on", "Live, on this computer only"); app.counts(); };
   ws.onmessage = m => {
     const { kind, data } = JSON.parse(m.data);
@@ -73,7 +73,7 @@ function connect() {
       if (bad) toast(bad.summary, true);
     }
   };
-  ws.onclose = () => { state("off", "Disconnected"); setTimeout(connect, wait = Math.min(wait * 2, 8000)); };
+  ws.onclose = () => { state("off", "Disconnected"); if (!$("#locked")) setTimeout(connect, wait = Math.min(wait * 2, 8000)); };
 }
 const refreshCounts = debounce(() => app.counts(), 400);
 

@@ -19,7 +19,8 @@ def write(path, rows):
 
 
 def dump(engine):
-    return "\n".join(engine.store._w.iterdump())
+    tables = [r["name"] for r in engine.store.query("SELECT name FROM sqlite_master WHERE type='table'")]
+    return "\n".join(str(engine.store.query(f'SELECT * FROM "{t}"')) for t in tables)
 
 
 @pytest.fixture

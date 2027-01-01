@@ -9,7 +9,23 @@ export const $ = (q, el = document) => el.querySelector(q);
 export const $$ = (q, el = document) => [...el.querySelectorAll(q)];
 export const put = (el, h) => { if (el) el.innerHTML = part(h); return el; };
 
-const token = $("meta[name=periscope-token]").content;
+// The link that Periscope opens carries the key after #, which browsers never send. It is kept for this address only.
+const given = location.hash.match(/^#key=([\w-]+)(?:&to=(\w+))?$/);
+let token = "";
+try { if (given) localStorage.setItem("periscope-key", given[1]); token = given?.[1] || localStorage.getItem("periscope-key") || ""; } catch { token = given?.[1] || ""; }
+if (given) history.replaceState(null, "", "#/" + (given[2] || "overview"));
+export const socket = () => new WebSocket(`ws://${location.host}/api/v1/stream`, ["periscope", token || "none"]);
+export function locked() {
+  if ($("#locked")) return;
+  document.body.insertAdjacentHTML("beforeend", `<div id="locked" role="alert"><div><h1>Periscope is locked</h1><p>Open it from the icon near the clock, or with the link shown in the terminal where it runs.</p><p>This keeps other users of this computer out.</p></div></div>`);
+}
+export async function download(path) {
+  const res = await fetch("/api/v1" + path, { headers: { "X-Periscope-Token": token } });
+  if (!res.ok) throw new Error("The export failed");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await res.blob()); a.download = res.headers.get("content-disposition").split("filename=")[1];
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
 export async function api(path, opts = {}) {
   let res;
   try {
@@ -22,6 +38,7 @@ export async function api(path, opts = {}) {
     if (e.name === "AbortError") throw e;
     throw new Error("Periscope is not running. Start it again with: uv run periscope");
   }
+  if (res.status === 401) locked();
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error(typeof data?.detail === "string" ? data.detail : `Request failed (${res.status})`);
   return data;
