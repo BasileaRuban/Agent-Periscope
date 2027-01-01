@@ -140,7 +140,7 @@ def main() -> None:
     if old.get("port") and _running(old["port"]):
         url = f"http://{HOST}:{old['port']}"
         url += f"/#key={old.get('token', '')}"
-        print(f"\n  Agent Periscope is already running.\n\n  Open  {url}\n")
+        print(f"\n  Agent Periscope {__version__} is already running.\n\n  Open  {url}\n")
         _print_support()
         if not args.no_browser:
             _open(url, args.window)
@@ -170,7 +170,7 @@ def main() -> None:
     start_collectors(engine)
     url = f"http://{HOST}:{port}"
     page = f"{url}/#key={token}"
-    print(f"\n  Agent Periscope is watching.\n\n  Open  {page}\n  Data  {home}\n\n  Press Ctrl+C to stop.\n", flush=True)
+    print(f"\n  Agent Periscope {__version__} is watching.\n\n  Open  {page}\n  Data  {home}\n\n  Press Ctrl+C to stop.\n", flush=True)
     if not vault.status()["recovery"]:
         print("  Your history is encrypted. Make a recovery key under System Health, in case Windows is ever reset.\n", flush=True)
     _print_support()

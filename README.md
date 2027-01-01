@@ -44,6 +44,7 @@ if (!(Get-Command uv -ea 0)) { winget install --id astral-sh.uv -e --source wing
 - The first start needs an internet connection and can take a minute.
 - Each start checks GitHub for a newer version. Without internet, the version already on your computer is used.
 - uv is installed with Windows Package Manager (winget), which is included in current Windows 10 and 11. Without winget, [install uv](https://docs.astral.sh/uv/) yourself.
+- The terminal shows the version and a link with `#key=` in it. That is your private access key for the page. See [Access key, password and recovery key](#access-key-password-and-recovery-key).
 - While Periscope runs, it has an icon near the clock. Left-click to open it, right-click to stop it. Add `--no-notifications` to start without the icon and notifications.
 - With a copy of the project folder, run `uv run launcher.py start` in it, or open `start.cmd`.
 
@@ -59,10 +60,11 @@ It watches ordinary programs too, so an agent does not need any special support 
 
 | | |
 |---|---|
-| **Version** | 0.2.0 |
+| **Version** | 0.3.0 |
 | **Runs on** | Windows 10 and 11 |
 | **Administrator rights** | Not needed |
 | **Cloud, account or AI service** | None |
+| **License** | [Apache 2.0](LICENSE) |
 
 ![Overview screen in the dark theme, with a live scope of activity, resource use, running agents and open alerts](docs/images/overview.png)
 
@@ -259,11 +261,19 @@ The interface has a dark theme, a light theme and a search for screens, processe
 
 The database holds your commands, file and folder names, programs, network addresses and user name, so Periscope encrypts it. A copied, uploaded or backed-up file cannot be read without its key.
 
-| Setting | What you do | Where |
-|---|---|---|
-| **Encryption** | Nothing. It is always on, and your Windows account opens it. History from earlier versions is encrypted at the next start | Automatic |
-| **Recovery key** | Make it once and keep it in a password manager or on paper | **System Health** |
-| **Password** (optional) | Set it once, then type the same one in the terminal each time Periscope starts | **System Health** |
+Encryption is automatic and always on. Your Windows account opens the history, so you do not have to set anything up. History from earlier versions is encrypted at the next start.
+
+#### Access key, password and recovery key
+
+These are three different things:
+
+| | Access key | Password (optional) | Recovery key |
+|---|---|---|---|
+| **What it is for** | Opens the Periscope page in your browser | Extra lock on the history | Spare key for the history |
+| **Where it comes from** | Made automatically. It is the part after `#key=` in the terminal link | You choose it under **System Health** | You make it under **System Health** |
+| **When you use it** | Automatically, when you open the link or the icon near the clock | Type the same one in the terminal at every start | Only if you forget the password, or Windows is reinstalled or reset |
+| **Do you need to save it?** | No | Remember it | **Yes**, in a password manager or on paper, not only on this computer |
+| **Share it?** | Never | Never | Never |
 
 > [!IMPORTANT]
 > **Make a recovery key.** It opens the history if you forget the password, or if Windows is reinstalled or your account is reset. If you lose every way in, nobody can open the old history.
@@ -382,5 +392,14 @@ Agent-Periscope/
 ├── tests/                   # Unit, integration and browser tests
 ├── docs/images/             # Pictures in this README
 ├── launcher.py              # Starts, updates and stops Periscope
-└── start.cmd                # Installs uv if missing, then starts Periscope
+├── start.cmd                # Installs uv if missing, then starts Periscope
+└── LICENSE                  # Apache License 2.0
 ```
+
+---
+
+## License
+
+Copyright 2026 BasileaRuban
+
+Agent Periscope is open source under the [Apache License 2.0](LICENSE). You may use, change and share it, also commercially, if you keep the license and copyright notices and mark the files you changed. It comes without any warranty. The packages it uses have their own licenses.
