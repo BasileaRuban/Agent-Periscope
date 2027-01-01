@@ -6,12 +6,27 @@ do not start a command.
 """
 from __future__ import annotations
 
+import os
 import time
+from pathlib import Path
 
 from engine.correlation.sessions import SessionSink
 from integrations.signatures import identify
+from shared.paths import norm
 
 OWN_LOG = {"claude-code", "codex", "copilot"}
+
+
+def is_project(cwd: str | None, exe: str | None) -> bool:
+    """Whether a working folder says what the agent works on. Program and system folders do not."""
+    if not cwd:
+        return False
+    folder = norm(cwd).rstrip("\\")
+    programs = [os.environ.get(k) for k in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "APPDATA", "LOCALAPPDATA")]
+    if exe:
+        programs.append(os.path.dirname(exe))
+    inside = any(folder == n or folder.startswith(n + "\\") for n in (norm(x).rstrip("\\") for x in programs if x))
+    return not inside and folder != norm(str(Path.home())).rstrip("\\") and len(folder) > 2
 
 
 class ProcessActivityAdapter:
@@ -61,7 +76,8 @@ class ProcessActivityAdapter:
             return
         if p.piid not in self.roots:
             self.roots[p.piid] = sid
-            self.sink.session(sid, p.agent["id"], p.agent["name"], p.start, self.SOURCE, cwd=p.cwd, piid=p.piid, assoc_conf=p.agent["confidence"])
+            self.sink.session(sid, p.agent["id"], p.agent["name"], p.start, self.SOURCE, cwd=p.cwd, piid=p.piid, assoc_conf=p.agent["confidence"],
+                              name=None if is_project(p.cwd, p.exe) else p.agent["name"])
         if p.session_id != sid:
             self.e.bind_session(p, sid, p.agent)
 

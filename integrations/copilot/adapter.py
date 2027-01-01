@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from engine.correlation.sessions import SessionSink
-from integrations.log_tail import Tailer, describe_input, parse_ts
+from integrations.log_tail import Changed, Tailer, describe_input, parse_ts
 
 EDITORS = ("Code", "Code - Insiders", "VSCodium")
 SUBAGENT_TOOLS = {"task", "runsubagent", "execution_subagent", "explore_subagent", "search_subagent"}
@@ -35,6 +35,8 @@ class CopilotAdapter:
         self.tails = [Tailer(engine, self.home / "session-state", "*/events.jsonl"),
                       *(Tailer(engine, s, "*/GitHub.copilot-chat/transcripts/*.jsonl") for s in self.storages)]
         self.folders: dict[Path, str | None] = {}
+        self.changed = Changed()
+        self.named = 0.0
 
     def tick(self) -> str:
         if not self.home.is_dir() and not any(s.is_dir() for s in self.storages):
@@ -43,8 +45,48 @@ class CopilotAdapter:
             for f, o in tail.lines():
                 self._entry(f, o)
         self._status()
+        self._names()
         self.sink.link_processes("copilot")
         return f"{sum(s['status'] == 'active' for s in self.sink.known.values())} active sessions"
+
+    def _names(self) -> None:
+        if time.time() - self.named < 10:
+            return
+        self.named = time.time()
+        for sid in self.sink.stored("copilot"):
+            key = sid.removeprefix("copilot-")
+            info = self.home / "session-state" / key / "workspace.yaml"
+            if self.changed(info):
+                found = re.search(r"^name:[ \t]*(?:[|>][-+]?[ \t]*\r?\n[ \t]+)?(\S.*)$", info.read_text("utf-8", "replace"), re.M)
+                title = found[1].strip() if found else ""
+                if title[:1] in "\"'":
+                    title = title[1:].rstrip(title[:1])
+                self.sink.rename(sid, title)
+            for storage in self.storages:
+                for chat in storage.glob(f"*/chatSessions/{key}.jsonl"):
+                    if self.changed(chat):
+                        self.sink.rename(sid, self._chat_title(chat))
+
+    @staticmethod
+    def _chat_title(chat: Path) -> str | None:
+        """The title from the editor's chat file: a first full record, then one line for each change."""
+        title = None
+        try:
+            with open(chat, "rb") as f:
+                for line in f:
+                    if b'"customTitle"' not in line:
+                        continue
+                    try:
+                        o = json.loads(line)
+                    except ValueError:
+                        continue
+                    if o.get("kind") == 0 and isinstance(o.get("v"), dict):
+                        title = o["v"].get("customTitle") or title
+                    elif o.get("k") == ["customTitle"]:
+                        title = o.get("v")
+        except OSError:
+            pass
+        return title
 
     def _put(self, sid: str, ts: float, **kw) -> dict:
         return self.sink.session(sid, "copilot", "GitHub Copilot", ts, self.SOURCE, **kw)

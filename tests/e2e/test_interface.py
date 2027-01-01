@@ -24,7 +24,8 @@ def url(home):
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     # Empty agent folders keep the developer's own sessions out of the test.
-    env = {**os.environ, "PERISCOPE_HOME": str(home), "CLAUDE_CONFIG_DIR": str(home / "none"), "CODEX_HOME": str(home / "none"), "PYTHONUTF8": "1"}
+    env = {**os.environ, "PERISCOPE_HOME": str(home), "CLAUDE_CONFIG_DIR": str(home / "none"), "CODEX_HOME": str(home / "none"),
+           "COPILOT_HOME": str(home / "none"), "PYTHONUTF8": "1"}
     server = subprocess.Popen([sys.executable, "-m", "apps.backend.cli", "--no-browser", "--no-notifications", "--port", str(port)], env=env)
     base = f"http://127.0.0.1:{port}/"
     for _ in range(80):
@@ -190,3 +191,12 @@ def test_recovery_key_and_password_from_the_screen(page, home):
     saved = json.loads((home / "database.key").read_text("utf-8"))
     assert saved["recovery"] and saved["windows"] and not saved["password"]
     assert (home / "periscope.db").read_bytes()[:6] != b"SQLite"
+
+
+def test_agents_show_their_folder(page):
+    page.goto("/#/agents")
+    row = page.locator("#t tr", has_text="demo-bot").first
+    folder = row.locator("td").nth(1).locator("span")
+    expect(folder).to_have_text(os.path.basename(os.getcwd()))
+    assert folder.get_attribute("title").lower() == os.getcwd().lower()
+    assert row.locator("td").first.bounding_box()["width"] > 150  # the name keeps its room

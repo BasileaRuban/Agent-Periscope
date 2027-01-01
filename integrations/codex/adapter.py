@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from engine.correlation.sessions import SessionSink
-from integrations.log_tail import Tailer, describe_input, parse_ts, patch_files
+from integrations.log_tail import Changed, Tailer, describe_input, parse_ts, patch_files
 
 THREAD = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 SCRIPT_COMMAND = re.compile(r"""["']?\bcmd["']?\s*:\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)""", re.S)
@@ -45,6 +45,9 @@ class CodexAdapter:
         self.tail = Tailer(engine, self.home / "sessions", "**/*.jsonl")
         self.threads: dict[str, list[str]] = {}
         self.asked: dict[str, float] = {}
+        self.changed = Changed()
+        self.titles: dict[str, str] = {}
+        self.named = 0.0
 
     def tick(self) -> str:
         if not self.home.is_dir():
@@ -52,8 +55,26 @@ class CodexAdapter:
         for f, o in self.tail.lines():
             self._entry(f, o)
         self._status()
+        self._names()
         self.sink.link_processes("codex")
         return f"{sum(s['status'] == 'active' for s in self.sink.known.values())} active sessions"
+
+    def _names(self) -> None:
+        """Codex keeps the titles of its conversations in one file. The last line for a conversation is the current title."""
+        if time.time() - self.named < 5:
+            return
+        self.named = time.time()
+        index = self.home / "session_index.jsonl"
+        if self.changed(index):
+            for line in index.read_text("utf-8", "replace").splitlines():
+                try:
+                    o = json.loads(line)
+                    self.titles[o["id"]] = o["thread_name"]
+                except (ValueError, KeyError, TypeError):
+                    continue
+        for sid in self.sink.stored("codex"):
+            ids = [*self.threads.get(sid, []), sid.removeprefix("codex-")]
+            self.sink.rename(sid, next((self.titles[i] for i in ids if i in self.titles), None))
 
     def _process(self, sid: str):
         """Codex writes its process number next to the conversation id in its own diagnostic log."""

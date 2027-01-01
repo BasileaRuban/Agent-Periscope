@@ -60,7 +60,7 @@ It watches ordinary programs too, so an agent does not need any special support 
 
 | | |
 |---|---|
-| **Version** | 0.4.0 |
+| **Version** | 0.4.1 |
 | **Runs on** | Windows 10 and 11 |
 | **Administrator rights** | Not needed |
 | **Cloud, account or AI service** | None |
@@ -252,7 +252,7 @@ The interface has a dark theme, a light theme and a search for screens, processe
 - The server only listens on `127.0.0.1`, so other computers cannot reach it.
 - The page is locked with a key made on your computer, so other Windows users on the same PC cannot read your activity. The link in the terminal and the icon near the clock include the key. Do not share that link.
 - The interface loads nothing from the internet, and Periscope sends no telemetry.
-- Prompts, replies, file contents and tool output are not stored.
+- Prompts, replies, file contents and tool output are not stored. One exception: Periscope keeps the session title that the agent shows, up to 80 characters, and some agents use the start of your first message as the title.
 - Recognised passwords, tokens and keys in commands are masked before they are saved. When masking improves, older history is masked again once.
 - The history is encrypted on your disk. See **Protect your history** below.
 - Deleted history is overwritten in the database file.

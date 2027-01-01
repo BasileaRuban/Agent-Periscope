@@ -27,6 +27,7 @@ class ClaudeAdapter:
         self.live: dict[str, str] = {}
         self.last_message: dict[str, str] = {}
         self.open_calls: set[str] = set()
+        self.first = True
 
     def tick(self) -> str:
         if not self.home.is_dir():
@@ -34,6 +35,9 @@ class ClaudeAdapter:
         live = self._sessions()
         for f, o in self.tail.lines():
             self._entry(f, o)
+        if self.first:
+            self._old_names()
+            self.first = False
         for sid in self.live.keys() - live.keys():
             self.sink.end_session(sid, time.time(), self.SOURCE)
         self.live = live
@@ -44,6 +48,26 @@ class ClaudeAdapter:
                 self.sink.end_session(sid, s["last"] or now, self.SOURCE)
         self.sink.link_processes("claude-code")
         return f"{len(live)} live sessions"
+
+    def _old_names(self) -> None:
+        """Titles of sessions that were read before Periscope looked for titles."""
+        for sid, name in self.sink.stored("claude-code").items():
+            if name or "/" in sid or sid in self.live:
+                continue
+            for f in (self.home / "projects").glob(f"*/{sid}.jsonl"):
+                title = None
+                try:
+                    with open(f, "rb") as fh:
+                        for line in fh:
+                            if b'-title"' in line[:200]:
+                                title = self._title(json.loads(line)) or title
+                except (OSError, ValueError):
+                    pass
+                self.sink.rename(sid, title)
+
+    @staticmethod
+    def _title(o: dict) -> str | None:
+        return {"ai-title": o.get("aiTitle"), "custom-title": o.get("customTitle")}.get(o.get("type"))
 
     def _sessions(self) -> dict[str, str]:
         live = {}
@@ -70,6 +94,9 @@ class ClaudeAdapter:
     def _entry(self, f: Path, o: dict) -> None:
         kind, sid = o.get("type"), o.get("sessionId")
         msg = o.get("message")
+        if sid and sid not in self.live and (title := self._title(o)):
+            self.sink.rename(sid, title)  # A running session gives its current name in its session file.
+            return
         if kind not in ("assistant", "user") or not sid or not isinstance(msg, dict):
             return
         ts, parent = parse_ts(o.get("timestamp")), None

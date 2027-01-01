@@ -206,3 +206,60 @@ def test_an_agent_started_by_another_agent_keeps_its_identity(engine, add_proc):
     ProcessActivityAdapter(engine).tick()
     assert (shell.session_id, inner.agent["id"]) == ("s1", "goose")
     assert inner.session_id == f"goose:{inner.piid}"
+
+
+def name_of(engine, sid):
+    return engine.store.scalar("SELECT name FROM agent_sessions WHERE id=?", (sid,))
+
+
+def test_codex_title_follows_a_rename(engine, tmp_path, codex):
+    index = tmp_path / "codex" / "session_index.jsonl"
+    write(index, [{"id": THREAD, "thread_name": "First title"}, {"id": THREAD, "thread_name": "Plan the app"}])
+    a = CodexAdapter(engine)
+    a.tick()
+    assert name_of(engine, f"codex-{THREAD}") == "Plan the app"
+    write(index, [{"id": THREAD, "thread_name": "New --password hunter2x"}])
+    a.named, a.changed.seen = 0, {}
+    a.tick()
+    assert name_of(engine, f"codex-{THREAD}").startswith("New") and "hunter2x" not in name_of(engine, f"codex-{THREAD}")
+
+
+@pytest.mark.parametrize("line,expected", [
+    ("name: Fix the login", "Fix the login"), ('name: "Plan: step one"', "Plan: step one"), ("name: |-\n  Long title\n  more", "Long title"),
+    ("user_named: false", None), ("name:\nuser_named: false", None),
+])
+def test_copilot_title(engine, copilot, line, expected):
+    folder = copilot / "copilot" / "session-state" / "s1"
+    write(folder / "events.jsonl", [event("session.start", sessionId="s1")])
+    (folder / "workspace.yaml").write_text(f"id: s1\n{line}\ncwd: C:\\p\n")
+    CopilotAdapter(engine).tick()
+    assert name_of(engine, "copilot-s1") == expected
+
+
+def test_copilot_chat_title(engine, copilot):
+    space = copilot / "roaming" / "Code" / "User" / "workspaceStorage" / "w1"
+    write(space / "GitHub.copilot-chat" / "transcripts" / "t1.jsonl", [event("session.start", sessionId="t1")])
+    write(space / "chatSessions" / "t1.jsonl", [{"kind": 0, "v": {"requests": []}}, {"kind": 1, "k": ["customTitle"], "v": "Explore the data"}])
+    CopilotAdapter(engine).tick()
+    assert name_of(engine, "copilot-t1") == "Explore the data"
+
+
+def test_closed_claude_session_gets_its_title(engine, tmp_path, monkeypatch):
+    from integrations.claude_code.adapter import ClaudeAdapter
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    write(tmp_path / "claude" / "projects" / "x" / "s1.jsonl", [
+        {"type": "assistant", "sessionId": "s1", "timestamp": iso(time.time()), "message": {"id": "m", "content": []}},
+        {"type": "ai-title", "sessionId": "s1", "aiTitle": "Docker port conflict"}])
+    ClaudeAdapter(engine).tick()
+    assert name_of(engine, "s1") == "Docker port conflict"
+    engine.store.write("UPDATE agent_sessions SET name=NULL")  # as stored by an earlier version
+    ClaudeAdapter(engine).tick()
+    assert name_of(engine, "s1") == "Docker port conflict"
+
+
+def test_other_agents_are_not_named_after_a_program_folder(engine, add_proc, monkeypatch):
+    monkeypatch.setenv("APPDATA", "C:\\Users\\me\\AppData\\Roaming")
+    a = root(add_proc, 90, "docker-agent.exe", "docker-agent", cwd="C:\\Users\\me\\AppData\\Roaming\\Docker\\cagent")
+    b = root(add_proc, 91, "goose.exe", "goose", cwd="C:\\work\\shop")
+    ProcessActivityAdapter(engine).tick()
+    assert (name_of(engine, a.session_id), name_of(engine, b.session_id)) == ("docker-agent", None)

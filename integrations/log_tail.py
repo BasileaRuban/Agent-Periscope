@@ -18,6 +18,23 @@ def parse_ts(value) -> float:
         return time.time()
 
 
+class Changed:
+    """Tells whether a file is new or different since the last time it was asked about."""
+
+    def __init__(self):
+        self.seen: dict[Path, float] = {}
+
+    def __call__(self, path: Path) -> bool:
+        try:
+            stamp = path.stat().st_mtime
+        except OSError:
+            return False
+        if self.seen.get(path) == stamp:
+            return False
+        self.seen[path] = stamp
+        return True
+
+
 class Tailer:
     """Reads complete new lines from append-only JSONL files and remembers its place across restarts."""
 

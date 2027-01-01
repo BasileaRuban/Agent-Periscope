@@ -1,6 +1,6 @@
 [project]
 name = "agent-periscope"
-version = "0.4.0"
+version = "0.4.1"
 description = "Local-only monitor for AI agents and the processes, files and connections they use"
 readme = "README.md"
 license = "Apache-2.0"

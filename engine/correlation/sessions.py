@@ -50,6 +50,20 @@ class SessionSink:
             store.upsert("agent_sessions", "id", {"id": sid, **patch})
         return s
 
+    def stored(self, agent_id: str) -> dict[str, str | None]:
+        """Every session of an agent in the history, with its name."""
+        return {r["id"]: r["name"] for r in self.e.store.query("SELECT id, name FROM agent_sessions WHERE agent_id=?", (agent_id,))}
+
+    def rename(self, sid: str, title) -> None:
+        """Use the title that the agent itself shows for a session."""
+        title = " ".join(title.split())[:80] if isinstance(title, str) else ""
+        name = redact(title)[0]
+        if not name or self.e.store.scalar("SELECT name FROM agent_sessions WHERE id=?", (sid,)) == name:
+            return
+        self.e.store.write("UPDATE agent_sessions SET name=? WHERE id=?", (name, sid))
+        if sid in self.known:
+            self.known[sid]["name"] = name
+
     def end_session(self, sid: str, ts: float, source: str, status: str = "ended") -> None:
         s = self.known.get(sid) or self.e.store.one("SELECT * FROM agent_sessions WHERE id=?", (sid,))
         if not s or s["status"] in ("ended", "failed"):
