@@ -14,7 +14,7 @@
 
 ## 🚀 Run it
 
-Open PowerShell, paste the command and press Enter. Periscope opens in your browser.
+Open **PowerShell** or **Command Prompt**, paste the command and press Enter. Every command here works in both. Periscope opens in your browser.
 
 ### ▶️ Start
 
@@ -32,10 +32,10 @@ uv run https://raw.githubusercontent.com/BasileaRuban/Agent-Periscope/main/launc
 
 ### ✨ First time on this computer?
 
-No uv or Python yet? Use this command once. It installs uv if it is missing, and uv downloads Python. Then Periscope starts.
+No uv or Python yet? Use this command once, as one line. It installs uv if it is missing, and uv downloads Python. Then Periscope starts.
 
 ```powershell
-if (!(Get-Command uv -ea 0)) { winget install --id astral-sh.uv -e --source winget --accept-source-agreements --accept-package-agreements; $env:Path += ';' + [Environment]::GetEnvironmentVariable('Path','User') }; uv run https://raw.githubusercontent.com/BasileaRuban/Agent-Periscope/main/launcher.py start
+powershell -NoProfile -Command "if (!(Get-Command uv -ea 0)) { winget install --id astral-sh.uv -e --source winget --accept-source-agreements --accept-package-agreements; Set-Item Env:Path ([Environment]::GetEnvironmentVariable('Path') + ';' + [Environment]::GetEnvironmentVariable('Path','User')) }; uv run https://raw.githubusercontent.com/BasileaRuban/Agent-Periscope/main/launcher.py start"
 ```
 
 <details>
