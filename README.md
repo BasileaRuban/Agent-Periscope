@@ -320,10 +320,10 @@ The dates are targets, not promises, and may change.
 | When | Stage | Scope | Status |
 |---|---|---|---|
 | December 2026 | **Windows version** | Monitoring, agent tracking, detection, execution graph, approved process control, dark and light interface | **Available now** |
-| Q1 2027 | **Deeper Windows visibility** | Catch very short processes, better file attribution and website names, run in the background, installer | Planned |
-| Q2 2027 | **Linux support** | The same monitoring and interface on common Linux distributions | Planned |
-| Q3 2027 | **macOS support** | The same monitoring and interface on Mac | Planned |
-| Q4 2027 | **Local AI decision model** | Finds advanced security issues and possible data leaks that fixed rules miss | Planned |
+| January 2027, week 1 | **Deeper Windows visibility** | Catch very short processes, better file attribution and website names, run in the background, installer | Planned |
+| January 2027, week 2 | **Linux support** | The same monitoring and interface on common Linux distributions | Planned |
+| January 2027, week 3 | **macOS support** | The same monitoring and interface on Mac | Planned |
+| January 2027, week 4 | **Local AI decision model** | Finds advanced security issues and possible data leaks that fixed rules miss | Planned |
 | Later | **Wider coverage** | Tool-call tracking for more agents, network blocking, several computers in one view | Under consideration |
 
 ### Local AI decision model
