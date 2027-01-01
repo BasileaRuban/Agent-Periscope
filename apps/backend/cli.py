@@ -29,6 +29,26 @@ def _running(port: int) -> bool:
         return False
 
 
+def _stop(endpoint: dict) -> int:
+    port = endpoint.get("port")
+    if not port or not _running(port):
+        print("  Agent Periscope is not running.")
+        return 0
+    request = urllib.request.Request(f"http://{HOST}:{port}/api/v1/shutdown", method="POST", headers={"X-Periscope-Token": endpoint.get("token", "")})
+    try:
+        urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=5).close()
+    except OSError as error:
+        print(f"  Agent Periscope could not be stopped ({error}). Press Ctrl+C in the terminal where it runs.")
+        return 1
+    for _ in range(60):
+        if not _running(port):
+            print("  Agent Periscope stopped.")
+            return 0
+        time.sleep(0.25)
+    print("  Agent Periscope is still closing. Wait a moment and try again.")
+    return 1
+
+
 def _bind(port: int, fixed: bool) -> socket.socket:
     from native import system_api
 
@@ -83,6 +103,7 @@ def _print_support() -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(prog="periscope", description="See what AI agents and programs do on this computer. Everything stays local.")
+    ap.add_argument("action", nargs="?", choices=("start", "stop"), default="start", help="start (default) or stop Periscope")
     ap.add_argument("--port", type=int, help=f"local port (default {DEFAULT_PORT}, or the next free one)")
     ap.add_argument("--no-browser", action="store_true", help="do not open the interface")
     ap.add_argument("--window", action="store_true", help="open in its own app window (Microsoft Edge)")
@@ -110,6 +131,8 @@ def main() -> None:
         old = json.loads(endpoint.read_text("utf-8"))
     except (OSError, ValueError):
         old = {}
+    if args.action == "stop":
+        sys.exit(_stop(old))
     if old.get("port") and _running(old["port"]):
         url = f"http://{HOST}:{old['port']}"
         print(f"\n  Agent Periscope is already running at {url}\n")
@@ -123,8 +146,10 @@ def main() -> None:
     token = old.get("token") or secrets.token_urlsafe(32)
     endpoint.write_text(json.dumps({"port": port, "token": token}), "utf-8")
     engine = Engine(Store(home / "periscope.db"))
-    server = uvicorn.Server(uvicorn.Config(create_app(engine, token), log_level="warning", access_log=False, ws_max_size=65536,
+    app = create_app(engine, token)
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False, ws_max_size=65536,
                                            timeout_graceful_shutdown=2))
+    app.state.stop = lambda: setattr(server, "should_exit", True)
     engine.start()
     start_collectors(engine)
     url = f"http://{HOST}:{port}"

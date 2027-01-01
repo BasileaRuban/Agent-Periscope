@@ -14,32 +14,37 @@
 
 ## 🚀 Run it
 
-### ⚡ One command
+Open PowerShell, paste the command and press Enter. Periscope opens in your browser.
 
-With [uv](https://docs.astral.sh/uv/) and [Git](https://git-scm.com/) installed, paste this into a terminal:
+### ▶️ Start
 
 ```powershell
-uvx --from git+https://github.com/BasileaRuban/Agent-Periscope.git periscope
+uv run https://raw.githubusercontent.com/BasileaRuban/Agent-Periscope/main/launcher.py start
 ```
 
-### 📦 Nothing installed yet? Use the ZIP file
+### ⏹️ Stop
 
-| Step | What to do |
-|:---:|---|
-| **1** | On the GitHub page, choose **Code**, then **Download ZIP** |
-| **2** | Extract the ZIP file |
-| **3** | Open **`start.cmd`** in the extracted folder |
+Press `Ctrl+C` in the same window, or run this in another one:
 
-`start.cmd` installs uv if it is missing, and uv downloads Python. You do not need Git.
+```powershell
+uv run https://raw.githubusercontent.com/BasileaRuban/Agent-Periscope/main/launcher.py stop
+```
 
-Periscope then opens in your browser. Press `Ctrl+C` in the terminal to stop it.
+### ✨ First time on this computer?
+
+No uv or Python yet? Use this command once. It installs uv if it is missing, and uv downloads Python. Then Periscope starts.
+
+```powershell
+if (!(Get-Command uv -ea 0)) { winget install --id astral-sh.uv -e --source winget --accept-source-agreements --accept-package-agreements; $env:Path += ';' + [Environment]::GetEnvironmentVariable('Path','User') }; uv run https://raw.githubusercontent.com/BasileaRuban/Agent-Periscope/main/launcher.py start
+```
 
 <details>
 <summary><b>Good to know</b></summary>
 
 - The first start needs an internet connection and can take a minute.
-- Windows may ask you to confirm before it opens a downloaded file.
-- uv is installed with Windows Package Manager (winget), which is included in current Windows 10 and 11. Without winget, [install uv](https://docs.astral.sh/uv/) yourself and open `start.cmd` again.
+- Each start checks GitHub for a newer version. Without internet, the version already on your computer is used.
+- uv is installed with Windows Package Manager (winget), which is included in current Windows 10 and 11. Without winget, [install uv](https://docs.astral.sh/uv/) yourself.
+- With a copy of the project folder, run `uv run launcher.py start` in it, or open `start.cmd`.
 
 </details>
 
@@ -160,7 +165,7 @@ The interface has a dark theme, a light theme and a search for screens, processe
 - Recognised passwords, tokens and keys in commands are masked before they are saved.
 - Data is kept in `%LOCALAPPDATA%\AgentPeriscope`. Activity is deleted after 7 days by default. Alerts and the audit record are kept until you delete that folder.
 
-The only downloads are uv, Python and Python packages, when Periscope is installed or updated.
+The only internet use is checking GitHub for a new version at each start, and downloading Periscope, uv, Python and Python packages when needed.
 
 ---
 
@@ -265,5 +270,6 @@ Agent-Periscope/
 ├── shared/                  # Event formats and settings
 ├── tests/                   # Unit, integration and browser tests
 ├── docs/images/             # Pictures in this README
+├── launcher.py              # Starts, updates and stops Periscope
 └── start.cmd                # Installs uv if missing, then starts Periscope
 ```

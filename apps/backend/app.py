@@ -59,6 +59,14 @@ def create_app(engine: Engine, token: str) -> FastAPI:
     def index():
         return (WEB / "index.html").read_text("utf-8").replace("{{TOKEN}}", token)
 
+    @app.post("/api/v1/shutdown")
+    def shutdown():
+        stop = getattr(app.state, "stop", None)
+        if not stop:
+            raise LookupError("Stopping is not available here.")
+        stop()
+        return {"stopping": True}
+
     app.mount("/static", StaticFiles(directory=WEB), name="static")
 
     for module in (system, activity, events, ingest, security, insight):

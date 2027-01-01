@@ -33,6 +33,15 @@ def test_only_local_hosts_and_token(client):
     assert "default-src 'self'" in client.get("/").headers["content-security-policy"]
 
 
+def test_shutdown_needs_the_token(engine):
+    app = create_app(engine, "tok")
+    stopped = []
+    app.state.stop = lambda: stopped.append(1)
+    client = TestClient(app, base_url="http://127.0.0.1:7717")
+    assert client.post("/api/v1/shutdown").status_code == 401 and not stopped
+    assert client.post("/api/v1/shutdown", headers=H).status_code == 200 and stopped
+
+
 def test_websocket_rejects_other_origins(client):
     def connect(origin):
         return client.websocket_connect("/api/v1/stream", headers={"Origin": origin, "Host": "127.0.0.1:7717"})
