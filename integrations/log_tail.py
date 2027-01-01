@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from datetime import datetime
 from pathlib import Path
@@ -68,13 +69,30 @@ class Tailer:
             self.e.store.upsert("tails", "path", {"path": key, "offset": start + end})
 
 
-INPUT_KEYS = ("command", "file_path", "notebook_path", "url", "pattern", "query", "skill", "description", "path")
+INPUT_KEYS = ("command", "file_path", "filePath", "notebook_path", "url", "pattern", "query", "skill", "description", "path", "directoryPath")
+PATH_KEYS = ("file_path", "filePath", "notebook_path", "path")
+
+
+def patch_files(text: str, escaped: bool = False) -> list[str]:
+    """The file names in a patch, without its contents. `escaped` is for a patch inside a script string."""
+    name = r"((?:\\\\|(?!\\n)[^\n])+)" if escaped else r"([^\n]+)"
+    found = re.findall(r"\*\*\* (?:Add|Update|Delete) File: " + name, text)
+    # A name that the script puts together while it runs is not known here.
+    return [(n.replace("\\\\", "\\") if escaped else n).strip() for n in found if not (escaped and re.search(r"""['"`]\s*\+|\$\{""", n))]
 
 
 def describe_input(data) -> tuple[str, str | None]:
     """The one field that says what a call does. Contents such as file bodies are never read."""
     if not isinstance(data, dict):
         return "", None
-    detail = next((str(data[k]) for k in INPUT_KEYS if isinstance(data.get(k), str)), "")
-    path = data.get("file_path") or data.get("notebook_path")
-    return detail, path if isinstance(path, str) else None
+    detail = next((data[k] for k in INPUT_KEYS if isinstance(data.get(k), str)), "")
+    path = next((data[k] for k in PATH_KEYS if isinstance(data.get(k), str)), None)
+    if not detail and isinstance(data.get("urls"), list):
+        detail = ", ".join(map(str, data["urls"][:5]))
+    if not path and isinstance(data.get("replacements"), list):
+        files = [r["filePath"] for r in data["replacements"] if isinstance(r, dict) and isinstance(r.get("filePath"), str)]
+        path, detail = files[0] if files else None, ", ".join(dict.fromkeys(files))[:600] or detail
+    if "*** Begin Patch" in str(data.get("input")):
+        files = patch_files(str(data["input"]))
+        path, detail = files[0] if files else None, ("patch " + ", ".join(files))[:600]
+    return detail, path

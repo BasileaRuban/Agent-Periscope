@@ -181,7 +181,8 @@ class Engine:
             changed.append(cur)
             if cur is not p:
                 cur.agent, cur.agent_root, cur.session_id, cur.exec_id = inherited, p.piid, session_id, p.exec_id
-            todo.extend(kids.get(cur.piid, []))
+            # Another agent that was started from this one keeps its own identity.
+            todo.extend(q for q in kids.get(cur.piid, []) if not (q.agent and q.agent_root == q.piid and q.agent["id"] != agent["id"]))
         for cur in changed:
             self.save_proc(cur)
 

@@ -8,7 +8,7 @@ export const agents = {
     put(el, html`<div class="filters">${search("Search sessions")}</div><div id="t"></div>`);
     const table = new Table($("#t", el), {
       key: s => s.id, open: s => "session:" + s.id, sort: null, rowClass: s => s.status === "ended" ? "dead" : "",
-      emptyText: ["No agent sessions yet", "Sessions from Claude Code, Codex and connected agents appear here."],
+      emptyText: ["No agent sessions yet", "Sessions appear here when an AI agent runs on this computer."],
       cols: [
         { key: "name", label: "Session", render: s => html`<b>${sessionName(s)}</b>`, sort: s => sessionName(s).toLowerCase() },
         { key: "agent", label: "Agent", w: "118px", render: s => s.agent_name, sort: s => s.agent_name },

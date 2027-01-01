@@ -13,6 +13,10 @@ from shared.paths import norm
 NAMESPACE = uuid.UUID("7b7c4b8e-61a5-4c0c-9b1c-0a4f3b0f6a11")
 
 
+READ_TOOLS = {"read", "grep", "glob", "ls", "view", "read_file", "list_dir", "grep_search", "file_search", "view_image", "read_notebook_cell_output",
+              "copilot_getnotebooksummary", "notebook_list_packages", "run_notebook_cell", "memory"}
+
+
 def letters(text: str) -> str:
     return re.sub(r"[^a-z0-9]", "", text.lower())
 
@@ -66,7 +70,7 @@ class SessionSink:
                          event_id=str(uuid.uuid5(NAMESPACE, call_id + ":start")), agent_id=s["agent_id"], agent_session_id=s["id"],
                          process_instance_id=s["piid"], attribution_confidence="confirmed",
                          attributes={"tool": tool, "detail": detail, "status": status, "call_id": call_id, "path": path, "secrets": secrets})
-        if path and tool.lower() not in ("read", "grep", "glob", "ls"):
+        if path and tool.lower() not in READ_TOOLS:
             calls = self.e.file_calls
             calls[norm(path)] = (ts, call_id, s["id"], s["agent_id"], s["piid"])
             if len(calls) > 2000:
@@ -92,6 +96,27 @@ class SessionSink:
                     attributes={"tool": row["tool"], "status": status, "call_id": call_id, "error": error,
                                 "duration": round(max(0, ts - row["start"]), 2)})
 
+    def is_shell_call(self, call_id: str) -> bool:
+        return (self.e.store.scalar("SELECT tool FROM tool_calls WHERE id=?", (call_id,)) or "").lower() in SHELL_TOOLS
+
+    def bind_processes(self, evidence: str) -> None:
+        """Attach agent processes to their sessions. One process can hold several, so new commands go to the latest one."""
+        latest: dict[str, dict] = {}
+        for s in self.known.values():
+            if s["piid"] in self.e.procs and s["assoc_conf"] == "confirmed" and s["status"] not in ("ended", "failed") and not s["parent_id"]:
+                if s["piid"] not in latest or (s["last"] or 0) > (latest[s["piid"]]["last"] or 0):
+                    latest[s["piid"]] = s
+        for piid, s in latest.items():
+            p = self.e.procs.get(piid)
+            if not p or p.session_id == s["id"]:
+                continue
+            agent = {"id": s["agent_id"], "name": s["agent_name"], "confidence": "confirmed", "evidence": f"{evidence} (PID {p.pid})"}
+            if p.session_id is None:
+                self.e.bind_session(p, s["id"], agent)
+            else:  # Commands that are already running belong to the earlier session.
+                p.agent, p.session_id = agent, s["id"]
+                self.e.save_proc(p)
+
     def handoff(self, s: dict, target: str, call_id: str, ts: float, source: str, detail: str | None = None) -> None:
         self.e.emit("AGENT_HANDOFF", source, f"{s['agent_name']} delegated to {target}", ts=ts, agent_id=s["agent_id"],
                     event_id=str(uuid.uuid5(NAMESPACE, call_id + ":handoff")), agent_session_id=s["id"], process_instance_id=s["piid"],
@@ -101,7 +126,7 @@ class SessionSink:
         """Match shell tool calls to the OS process they started, using time, ancestry and command text."""
         now = time.time()
         calls = self.e.store.query(
-            "SELECT t.id, t.tool, t.detail, t.start, t.end, s.piid, s.parent_id FROM tool_calls t JOIN agent_sessions s ON s.id=t.session_id "
+            "SELECT t.id, t.session_id, t.tool, t.detail, t.start, t.end, s.piid, s.parent_id FROM tool_calls t JOIN agent_sessions s ON s.id=t.session_id "
             "WHERE t.piid IS NULL AND t.start>? AND s.agent_id=?", (max(self.e.started, now - 90), agent_id))
         for c in calls:
             root = c["piid"]
@@ -120,3 +145,7 @@ class SessionSink:
                 match, conf = kids[0], "suspected"
             if match:
                 self.e.store.write("UPDATE tool_calls SET piid=?, link_conf=? WHERE id=?", (match["piid"], conf, c["id"]))
+                p = self.e.procs.get(match["piid"])
+                if conf == "strong" and p and p.session_id != c["session_id"] and not c["parent_id"]:
+                    p.session_id = c["session_id"]
+                    self.e.save_proc(p)

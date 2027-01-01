@@ -60,7 +60,7 @@ It watches ordinary programs too, so an agent does not need any special support 
 
 | | |
 |---|---|
-| **Version** | 0.3.0 |
+| **Version** | 0.4.0 |
 | **Runs on** | Windows 10 and 11 |
 | **Administrator rights** | Not needed |
 | **Cloud, account or AI service** | None |
@@ -89,11 +89,12 @@ It watches ordinary programs too, so an agent does not need any special support 
 
 | Support | Agents | What you see |
 |---|---|---|
-| **Full** | Claude Code, Codex | Sessions, tool calls, results, failures, duration, model and token use. Sub-agents for Claude Code |
+| **Full** | Claude Code, Codex, GitHub Copilot (Copilot CLI and the agent in VS Code) | Sessions, tool calls, results, failures, duration, sub-agents, model and token use. Copilot Chat in earlier VS Code versions does not report model or tokens |
 | **Full, when connected** | Your own agents, through the Python SDK, the local API or OpenTelemetry (GenAI traces, JSON) | Sessions, tool calls and results. Handoffs through the SDK or API |
-| **Recognised as programs** | Claude Desktop, Gemini CLI, OpenClaw, Copilot CLI, opencode, Goose, Aider, Cursor Agent, CrewAI, LangChain | Processes, commands, connections and resource use, but not tool calls |
+| **Commands** | Claude Desktop, Gemini CLI, Qwen Code, OpenClaw, opencode, Goose, Aider, Cline CLI, Kilo Code CLI, Continue CLI, Amp, Auggie, Factory Droid, Crush, OpenHands, Docker Agent, CrewAI, LangChain | A session for each running agent, the shell commands it starts with their result, processes, connections and resource use. Not its other tool calls, model or tokens |
+| **Commands, shared terminal** | Cursor, Windsurf, Antigravity, Kiro, Trae | The terminals and programs the editor starts. You and the agent share the terminal, so these are marked suspected |
 
-You can also teach it to recognise other agents by a word in their command line.
+**Your agent is not listed?** Add it under **System Health** with a word from its command line. It then gets sessions and commands like the others.
 
 ### Watch the computer
 
@@ -297,7 +298,8 @@ The only internet use is checking GitHub for a new version at each start, and do
 - Website names appear only if Windows allows reading its DNS cache, which can need administrator rights. Otherwise you see IP addresses.
 - UDP traffic, data volume per connection and the contents of encrypted traffic are not available.
 - Command lines, exit codes and administrator rights of some Windows and administrator processes cannot be read, so the administrator rights policy can miss programs.
-- Codex logs do not name their process, so that link is marked suspected at best.
+- Agents that run only as a VS Code extension, such as Cline or Roo Code, share the VS Code process. Their programs, files and connections are recorded, but not as an agent.
+- Copilot Chat in earlier VS Code versions does not name its process, so its tool calls are not linked to one.
 
 **What it cannot do**
 
@@ -348,7 +350,7 @@ It will follow these rules:
 
 ```text
 Windows activity              Agent activity
-processes, files,             Claude Code, Codex,
+processes, files,             Claude Code, Codex, Copilot,
 network, resources            SDK, OpenTelemetry
         │                             │
         └──────────────┬──────────────┘
@@ -387,7 +389,7 @@ Agent-Periscope/
 │   ├── execution_graph/
 │   ├── policy_engine/       # Policies and detection
 │   └── analytics/           # Session summaries
-├── integrations/            # Claude Code, Codex, OpenTelemetry, agent SDK
+├── integrations/            # Claude Code, Codex, Copilot, other agents, OpenTelemetry, agent SDK
 ├── shared/                  # Event formats and settings
 ├── tests/                   # Unit, integration and browser tests
 ├── docs/images/             # Pictures in this README

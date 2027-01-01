@@ -18,7 +18,7 @@ CRASH_CODES = {
 }
 # Windows programs that end with this code as part of normal work. Any other code still counts.
 NORMAL_EXITS = {("backgroundtaskhost.exe", 1)}
-SHELL_TOOLS = {"bash", "powershell", "exec", "shell", "shell_command", "exec_command", "local_shell", "command"}
+SHELL_TOOLS = {"bash", "powershell", "exec", "shell", "shell_command", "exec_command", "local_shell", "command", "run_in_terminal", "send_to_terminal"}
 
 
 def snippet(text: str, start: int, end: int, pad: int = 60) -> str:
